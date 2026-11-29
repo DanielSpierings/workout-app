@@ -6,6 +6,7 @@ import { ProgramImport } from '../components/ProgramImport';
 import { toast } from '../components/Toast';
 import { download, exportBackup, exportCsv, importStrong, restoreBackup, type Backup } from '../lib/backup';
 import { analyzeProgram, type ProgramAnalysis } from '../lib/programImport';
+import { BUILT_IN_PROGRAMS } from '../data/programs';
 import { REFERENCES } from '../lib/progression';
 import { formatClock } from '../lib/format';
 import { playSound, SOUND_LABELS } from '../lib/sound';
@@ -15,6 +16,7 @@ export function SettingsPage({ settings }: { settings: Settings }) {
   const backupInput = useRef<HTMLInputElement>(null);
   const programInput = useRef<HTMLInputElement>(null);
   const [analysis, setAnalysis] = useState<ProgramAnalysis | null>(null);
+  const [builtIn, setBuiltIn] = useState(false);
   const [busy, setBusy] = useState(false);
   const [persisted, setPersisted] = useState<boolean | null>(null);
   const set = (p: Partial<Settings>) => db.settings.put({ ...settings, ...p });
@@ -35,8 +37,14 @@ export function SettingsPage({ settings }: { settings: Settings }) {
     }
   };
 
+  const onBuiltIn = async (index: number) => {
+    setBuiltIn(true);
+    setAnalysis(analyzeProgram(BUILT_IN_PROGRAMS[index], await db.exercises.toArray()));
+  };
+
   const onProgram = async (file: File) => {
     try {
+      setBuiltIn(false);
       setAnalysis(analyzeProgram(JSON.parse(await file.text()), await db.exercises.toArray()));
     } catch (e) {
       toast(`Programma niet ingelezen: ${e instanceof SyntaxError ? 'geen geldig JSON-bestand' : (e as Error).message}`);
@@ -47,6 +55,7 @@ export function SettingsPage({ settings }: { settings: Settings }) {
     try {
       const b = JSON.parse(await file.text()) as Backup;
       if ('schema_version' in b && 'workouts' in b && 'program' in b) {
+        setBuiltIn(false);
         setAnalysis(analyzeProgram(b, await db.exercises.toArray()));
         return;
       }
@@ -152,6 +161,14 @@ export function SettingsPage({ settings }: { settings: Settings }) {
           <p className="small muted" style={{ margin: '4px 0 8px' }}>
             Een trainingsprogramma als JSON-bestand (schema_version 1), bijvoorbeeld gemaakt in Cowork. Elke workout wordt een template, met sets, herhalingen, RPE, rust, opwarmsets en supersets.
           </p>
+          {BUILT_IN_PROGRAMS.map((p, i) => (
+            <button key={p.program.name} className="btn block" style={{ marginBottom: 8 }} onClick={() => void onBuiltIn(i)}>
+              {p.program.name} laden
+            </button>
+          ))}
+          <p className="small muted" style={{ margin: '0 0 8px' }}>
+            Ingebouwd programma: bestaande templates met dezelfde naam (bv. Full Body #1) worden bijgewerkt met sets, herhalingen, RPE (vroege en laatste set), rust en alternatieven.
+          </p>
           <button className="btn block" onClick={() => programInput.current?.click()}>Programma (JSON) kiezen</button>
           <input ref={programInput} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void onProgram(f); }} />
         </div>
@@ -169,7 +186,7 @@ export function SettingsPage({ settings }: { settings: Settings }) {
         </p>
       </div>
       <p className="small muted" style={{ textAlign: 'center', marginTop: 24 }}>Workout · versie {__APP_VERSION__}</p>
-      {analysis && <ProgramImport analysis={analysis} onClose={() => setAnalysis(null)} />}
+      {analysis && <ProgramImport analysis={analysis} matchByName={builtIn} onClose={() => setAnalysis(null)} />}
     </>
   );
 }

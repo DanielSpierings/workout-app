@@ -1,6 +1,7 @@
 import { db, getSettings, uid } from '../db';
 import type { Exercise, ExercisePlan, Template, TemplateExercise, Workout, WorkoutExercise, WorkoutSet } from '../types';
 import { warmupCount, warmupSet } from './training';
+import { plannedRpe } from './plan';
 import { suggestProgression } from './progression';
 import { exerciseSessions, isWorkingSet, type ExerciseSession } from './stats';
 
@@ -88,7 +89,7 @@ export async function buildExercise(
     sets: plan?.sets,
     repMin: plan?.repMin,
     repMax: plan?.repMax,
-    plannedRpe: plan?.rpe != null ? { early: plan.rpe, last: plan.lastSetRpe ?? plan.rpe } : undefined,
+    plannedRpe: plannedRpe(plan),
     hold,
   });
   return withPlan({

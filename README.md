@@ -8,7 +8,7 @@ Een offline webapp (PWA) voor krachttraining, als alternatief voor Strong. Gemaa
 - **Opwarmset**: compound-oefeningen (squat, deadlift, presses, rows…) krijgen automatisch één opwarmset van ~60% × 8 die meerekent met je werkgewicht. Per oefening in te stellen (automatisch, altijd, nooit).
 - **Rusttimer**: start automatisch na elke werkset, als ring met de volgende set erbij. Standaard 2:00 bij compound- en 1:30 bij isolatie-oefeningen; per oefening aan te passen tijdens de workout of in de template. In een superset is de rust kort tussen de oefeningen en langer na de laatste oefening van de ronde. Aan het eind klinkt een bel, klankschaal of ding-dong; je muziek gaat dan even zachter (Audio Session API, Safari 16.4+). De timer loopt goed door als de app even op de achtergrond staat.
 - **Weergave**: licht en donker thema op basis van een eigen design system (perkament, inkt, één teal accent, Inter); volgt standaard de instelling van je iPhone.
-- **Templates**: routines met aantal sets en eventueel een eigen herhalingsbereik per oefening. Je kunt ook een afgeronde workout opslaan als template, of hem herhalen.
+- **Templates**: routines met aantal sets en eventueel een eigen herhalingsbereik en doel-RPE per oefening (vroege sets en laatste set, als waarde of bereik). Bij elke oefening staat dat in één regel, bv. `3 × 8–10 · RPE 7–8 → 9`. Je kunt ook een afgeronde workout opslaan als template, of hem herhalen.
 - **Progressive overload**: bij het starten van een workout vult de app per oefening een voorstel in voor gewicht en herhalingen, met uitleg waarom (zie hieronder).
 - **Geschiedenis en statistieken**: records (zwaarste gewicht, geschatte 1RM, volume), grafieken per oefening, PR's per workout en werksets per spiergroep per week.
 - **Programma-import**: een trainingsprogramma als JSON-bestand (bijvoorbeeld gemaakt in Cowork) wordt een set templates, met sets, herhalingen, doel-RPE, rust per oefening, opwarmsets en supersets. Zie [Programma's importeren](#programmas-importeren).
@@ -56,7 +56,9 @@ Oefeningen met een bekende Strong-naam (bv. "Bench Press (Barbell)") worden auto
 
 ## Programma's importeren
 
-**Instellingen → Programma (JSON) kiezen.** Je ziet eerst een voorbeeld waarin elke oefeningnaam aan een oefening uit je bibliotheek wordt gekoppeld. Klopt een koppeling niet, kies dan een andere, of laat een nieuwe oefening aanmaken. Koppel waar mogelijk aan een bestaande oefening, zodat je geschiedenis en de progressievoorstellen doorlopen. Opnieuw importeren werkt de templates van dat programma bij in plaats van ze te dupliceren.
+Ingebouwd: **Instellingen → Full-Body Split 3x/week laden** (Full Body #1–#3, beginner). Bestaande templates met dezelfde naam worden bijgewerkt, zodat je geschiedenis doorloopt.
+
+Eigen bestand: **Instellingen → Programma (JSON) kiezen.** Je ziet eerst een voorbeeld waarin elke oefeningnaam aan een oefening uit je bibliotheek wordt gekoppeld. Klopt een koppeling niet, kies dan een andere, of laat een nieuwe oefening aanmaken. Koppel waar mogelijk aan een bestaande oefening, zodat je geschiedenis en de progressievoorstellen doorlopen. Opnieuw importeren werkt de templates van dat programma bij in plaats van ze te dupliceren.
 
 Formaat (`schema_version: 1`):
 
@@ -94,7 +96,7 @@ Verplicht zijn `schema_version`, `program.name`, en per workout `name` en `exerc
 | Veld | In de app |
 |---|---|
 | `reps` | herhalingsbereik voor de progressie (dubbele progressie) |
-| `early_set_rpe`, `last_set_rpe` | doel-RPE (midden van het bereik); de progressie telt alleen RPE die minstens 1 punt hoger uitvalt dan gepland als "te zwaar", zodat een geplande RPE 10 op de laatste set verhogen niet blokkeert |
+| `early_set_rpe`, `last_set_rpe` | doel-RPE voor de vroege sets en de laatste set; het bereik wordt zo getoond (bv. RPE 7–8 → 9), de engine rekent met het midden; de progressie telt alleen RPE die minstens 1 punt hoger uitvalt dan gepland als "te zwaar", zodat een geplande RPE 10 op de laatste set verhogen niet blokkeert |
 | `rest_seconds` | rusttimer na een set van deze oefening (ondergrens van het bereik; met +15 s verleng je) |
 | `warmup_sets` | aantal opwarmsets (ondergrens) dat bij de start wordt toegevoegd zodra er een werkgewicht bekend is |
 | `superset_group` | oefeningen met hetzelfde nummer worden als superset A, B, … getoond |

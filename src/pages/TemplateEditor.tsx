@@ -6,7 +6,7 @@ import { confirmDialog } from '../components/Confirm';
 import { ExercisePicker } from '../components/ExercisePicker';
 import { NumInput } from '../components/NumInput';
 import { IconPlus } from '../components/Icons';
-import { supersetLabel } from '../lib/plan';
+import { cleanRpe, supersetLabel } from '../lib/plan';
 import { back, go } from '../router';
 
 export function TemplateEditor({ id }: { id: string }) {
@@ -33,7 +33,7 @@ export function TemplateEditor({ id }: { id: string }) {
   };
 
   const save = async () => {
-    await db.templates.put({ ...t, name: t.name.trim() || 'Template', updatedAt: Date.now() });
+    await db.templates.put({ ...t, name: t.name.trim() || 'Template', exercises: t.exercises.map(cleanRpe), updatedAt: Date.now() });
     go('workout');
   };
   const remove = async () => {
@@ -93,11 +93,10 @@ export function TemplateEditor({ id }: { id: string }) {
                   </select>
                 </div>
               </div>
-              {e.rpe != null && (
-                <p className="small muted" style={{ margin: '8px 0 0' }}>
-                  Doel-RPE {String(e.rpe).replace('.', ',')}{e.lastSetRpe != null && e.lastSetRpe !== e.rpe ? `, laatste set ${String(e.lastSetRpe).replace('.', ',')}` : ''}
-                </p>
-              )}
+              <div className="row" style={{ marginTop: 8 }}>
+                <RpeField label="RPE vroege sets" min={e.rpe} max={e.rpeMax} onChange={(rpe, rpeMax) => patch(i, { rpe, rpeMax })} />
+                <RpeField label="RPE laatste set" min={e.lastSetRpe} max={e.lastSetRpeMax} onChange={(lastSetRpe, lastSetRpeMax) => patch(i, { lastSetRpe, lastSetRpeMax })} />
+              </div>
               {e.notes && <p className="small muted" style={{ margin: '8px 0 0' }}>{e.notes}</p>}
             </div>
           );
@@ -115,5 +114,26 @@ export function TemplateEditor({ id }: { id: string }) {
         />
       )}
     </>
+  );
+}
+
+/** Doel-RPE als één waarde of bereik ("van" en optioneel "tot"), bv. 7–8. */
+function RpeField({ label, min, max, onChange }: {
+  label: string;
+  min?: number;
+  max?: number;
+  onChange: (min: number | undefined, max: number | undefined) => void;
+}) {
+  const val = (v: number | null) => v ?? undefined;
+  const emit = (lo: number | undefined, hi: number | undefined) => onChange(lo ?? hi, lo != null ? hi : undefined);
+  return (
+    <div className="grow">
+      <label className="lbl">{label}</label>
+      <div className="row" style={{ gap: 4, alignItems: 'center' }}>
+        <NumInput className="field" aria-label={`${label} van`} value={min} placeholder="–" onChange={(v) => emit(val(v), max)} />
+        <span className="muted">–</span>
+        <NumInput className="field" aria-label={`${label} tot`} value={max} placeholder="tot" onChange={(v) => emit(min, val(v))} />
+      </div>
+    </div>
   );
 }

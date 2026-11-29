@@ -74,10 +74,14 @@ export interface ExercisePlan {
   roundRestSeconds?: number;
   /** Oefeningen met hetzelfde nummer vormen samen een superset. */
   supersetGroup?: number;
-  /** Doel-RPE voor alle sets behalve de laatste. */
+  /** Doel-RPE voor alle sets behalve de laatste (ondergrens bij een bereik, bv. 7 bij 7–8). */
   rpe?: number;
-  /** Doel-RPE voor de laatste set. */
+  /** Bovengrens van de doel-RPE voor de vroege sets; leeg = één waarde. */
+  rpeMax?: number;
+  /** Doel-RPE voor de laatste set (ondergrens bij een bereik). */
   lastSetRpe?: number;
+  /** Bovengrens van de doel-RPE voor de laatste set; leeg = één waarde. */
+  lastSetRpeMax?: number;
   notes?: string;
 }
 

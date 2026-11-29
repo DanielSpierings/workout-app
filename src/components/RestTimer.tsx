@@ -22,6 +22,19 @@ export function RestTimer({ rest, onChange, sound, soundKind, next }: {
 }) {
   const [now, setNow] = useState(Date.now());
   const fired = useRef(false);
+  const [leaving, setLeaving] = useState(false);
+  const leaveTimer = useRef<ReturnType<typeof setTimeout>>(undefined);
+  // Sluiten speelt eerst de animatie af; een nieuwe rust tijdens het sluiten breekt dat af.
+  const close = () => {
+    setLeaving(true);
+    clearTimeout(leaveTimer.current);
+    leaveTimer.current = setTimeout(() => onChange(null), 200);
+  };
+  useEffect(() => {
+    setLeaving(false);
+    clearTimeout(leaveTimer.current);
+    return () => clearTimeout(leaveTimer.current);
+  }, [rest.endsAt]);
   useEffect(() => {
     fired.current = false;
     const t = setInterval(() => setNow(Date.now()), 250);
@@ -43,15 +56,16 @@ export function RestTimer({ rest, onChange, sound, soundKind, next }: {
   // zodat de tik elke 250 ms deze timeout niet steeds wist.
   useEffect(() => {
     if (!done) return;
-    const t = setTimeout(() => onChange(null), 2500);
+    const t = setTimeout(close, 2500);
     return () => clearTimeout(t);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [done, onChange]);
 
   const adjust = (d: number) => onChange({ endsAt: rest.endsAt + d * 1000, total: Math.max(rest.total + d, 1) });
   const fraction = Math.max(0, Math.min(1, left / rest.total));
 
   return (
-    <div className={`rest ${left <= 0 ? 'over' : ''}`} role="timer" aria-live="off">
+    <div className={`rest ${left <= 0 ? 'over' : ''} ${leaving ? 'leaving' : ''}`} role="timer" aria-live="off">
       <div className="ring">
         <svg width="84" height="84" viewBox="0 0 84 84">
           <circle className="track" cx="42" cy="42" r={R} fill="none" strokeWidth="6" />
@@ -65,7 +79,7 @@ export function RestTimer({ rest, onChange, sound, soundKind, next }: {
         <div className="row" style={{ marginTop: 8 }}>
           <button className="btn small" onClick={() => adjust(-15)}>−15 s</button>
           <button className="btn small" onClick={() => adjust(15)}>+15 s</button>
-          <button className="btn small primary grow" onClick={() => onChange(null)} aria-label="Rust overslaan"><IconSkip size={18} /> Verder</button>
+          <button className="btn small primary grow" onClick={close} aria-label="Rust overslaan"><IconSkip size={18} /> Verder</button>
         </div>
       </div>
     </div>

@@ -5,6 +5,7 @@ import { toast } from '../components/Toast';
 import { formatDuration, formatNumber } from '../lib/format';
 import { isWorkingSet, prsInWorkout, workoutVolume } from '../lib/stats';
 import { addedExercises, templateFromWorkout } from '../lib/workouts';
+import { useCountUp } from '../lib/useCountUp';
 
 export function WorkoutSummary({ workout, onClose }: { workout: Workout; onClose: () => void }) {
   const all = useLiveQuery(() => db.workouts.toArray(), []) ?? [];
@@ -14,6 +15,9 @@ export function WorkoutSummary({ workout, onClose }: { workout: Workout; onClose
   const sets = workout.exercises.reduce((n, e) => n + e.sets.filter(isWorkingSet).length, 0);
 
   const added = template ? addedExercises(workout, template) : [];
+  const volume = useCountUp(workoutVolume(workout), 900, 250);
+  const setCount = useCountUp(sets, 700, 250);
+  const prCount = useCountUp(prs.length, 600, 350);
 
   const saveTemplate = async () => {
     if (template) {
@@ -29,14 +33,20 @@ export function WorkoutSummary({ workout, onClose }: { workout: Workout; onClose
 
   return (
     <>
+      <div className="done-mark" aria-hidden="true">
+        <svg viewBox="0 0 64 64" width="64" height="64">
+          <circle cx="32" cy="32" r="29" fill="none" strokeWidth="3" />
+          <path d="M20 33 l8 8 l16 -18" fill="none" strokeWidth="4" strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      </div>
       <header className="page"><h1>Workout opgeslagen</h1></header>
       <div className="card stack">
         <h3>{workout.name}</h3>
         <div className="stats">
           <div className="stat"><div className="v">{formatDuration(workout.endedAt! - workout.startedAt)}</div><div className="l">Duur</div></div>
-          <div className="stat"><div className="v">{formatNumber(workoutVolume(workout), 0)} kg</div><div className="l">Volume</div></div>
-          <div className="stat"><div className="v">{sets}</div><div className="l">Werksets</div></div>
-          <div className="stat"><div className="v">{prs.length}</div><div className="l">Records</div></div>
+          <div className="stat"><div className="v">{formatNumber(Math.round(volume), 0)} kg</div><div className="l">Volume</div></div>
+          <div className="stat"><div className="v">{Math.round(setCount)}</div><div className="l">Werksets</div></div>
+          <div className="stat"><div className="v">{Math.round(prCount)}</div><div className="l">Records</div></div>
         </div>
       </div>
       {prs.length > 0 && (
@@ -46,7 +56,7 @@ export function WorkoutSummary({ workout, onClose }: { workout: Workout; onClose
             {prs.map((p) => (
               <div key={p.exerciseId} className="spread">
                 <span className="truncate">{names?.get(p.exerciseId) ?? p.exerciseId}</span>
-                <span className="row">{p.kinds.map((k) => <span key={k} className="badge good">{k}</span>)}</span>
+                <span className="row">{p.kinds.map((k) => <span key={k} className="badge good pop-in">{k}</span>)}</span>
               </div>
             ))}
           </div>

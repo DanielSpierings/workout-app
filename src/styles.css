@@ -30,6 +30,10 @@
   --shadow-card: 0 1px 2px 0 rgba(0, 0, 0, 0.08);
   --overlay: rgba(39, 37, 30, 0.35);
   --tabbar: 64px;
+  /* Bewegingscurves in de stijl van iOS: snel weg, zacht uitlopen. */
+  --ease-out: cubic-bezier(0.22, 1, 0.36, 1);
+  --ease-spring: cubic-bezier(0.32, 1.25, 0.5, 1);
+  --ease-in: cubic-bezier(0.55, 0, 0.75, 0.2);
   color-scheme: light;
 }
 
@@ -108,8 +112,47 @@ a { color: var(--accent-text); }
   max-width: 720px;
   margin: 0 auto;
 }
-.page-enter { animation: page-in 0.22s ease-out; }
-@keyframes page-in { from { opacity: 0; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+/* Navigatie. Met View Transitions (Safari 18+) bewegen oude en nieuwe pagina samen;
+ * anders schuift alleen de nieuwe pagina in. Dieper = van rechts, terug = van links, tab = vervagen. */
+.page-enter { animation: page-in 0.24s var(--ease-out); }
+/* Alleen tijdens een overgang een naam: een view-transition-name maakt een eigen laag,
+ * waardoor sheets anders onder de tabbalk zouden vallen. */
+:root[data-vt] .page-enter { view-transition-name: page; background: var(--bg); margin: 0 -16px; padding: 0 16px; min-height: 100dvh; }
+:root[data-vt] nav.tabbar { view-transition-name: tabbar; }
+:root[data-vt] .banner { view-transition-name: banner; }
+:root[data-nav="push"] .page-enter { animation: push-in 0.36s var(--ease-out); }
+:root[data-nav="pop"] .page-enter { animation: pop-in 0.36s var(--ease-out); }
+:root[data-vt] .page-enter { animation: none; }
+@keyframes page-in { from { opacity: 0; transform: translateY(6px); } }
+@keyframes push-in { from { opacity: 0.4; transform: translateX(40%); } }
+@keyframes pop-in { from { opacity: 0.4; transform: translateX(-25%); } }
+
+::view-transition-old(root), ::view-transition-new(root) { animation: none; }
+::view-transition-old(page), ::view-transition-new(page) { animation-duration: 0.38s; animation-timing-function: var(--ease-out); }
+::view-transition-old(page) { animation-name: vt-fade-out; }
+::view-transition-new(page) { animation-name: vt-fade-in; }
+:root[data-nav="push"]::view-transition-old(page) { animation-name: vt-push-out; }
+:root[data-nav="push"]::view-transition-new(page) { animation-name: vt-push-in; }
+:root[data-nav="pop"]::view-transition-old(page) { animation-name: vt-pop-out; }
+:root[data-nav="pop"]::view-transition-new(page) { animation-name: vt-pop-in; }
+:root[data-nav="tab"]::view-transition-old(page), :root[data-nav="tab"]::view-transition-new(page) { animation-duration: 0.2s; }
+@keyframes vt-fade-out { to { opacity: 0; } }
+@keyframes vt-fade-in { from { opacity: 0; } }
+@keyframes vt-push-out { to { transform: translateX(-30%); opacity: 0.5; } }
+@keyframes vt-push-in { from { transform: translateX(100%); } }
+@keyframes vt-pop-out { to { transform: translateX(100%); } }
+@keyframes vt-pop-in { from { transform: translateX(-30%); opacity: 0.5; } }
+::view-transition-new(page) { box-shadow: -8px 0 24px rgba(0, 0, 0, 0.08); }
+
+/* Bij binnenkomst verschijnen kaarten en lijstregels kort na elkaar. */
+.page-enter.fresh .stack > *, .page-enter.fresh .stats > *, .page-enter.fresh .list-item { animation: rise 0.42s var(--ease-out) both; }
+.page-enter.fresh :is(.stack, .stats) > :nth-child(2), .page-enter.fresh .list-item:nth-child(2) { animation-delay: 35ms; }
+.page-enter.fresh :is(.stack, .stats) > :nth-child(3), .page-enter.fresh .list-item:nth-child(3) { animation-delay: 70ms; }
+.page-enter.fresh :is(.stack, .stats) > :nth-child(4), .page-enter.fresh .list-item:nth-child(4) { animation-delay: 105ms; }
+.page-enter.fresh :is(.stack, .stats) > :nth-child(5), .page-enter.fresh .list-item:nth-child(5) { animation-delay: 140ms; }
+.page-enter.fresh :is(.stack, .stats) > :nth-child(6), .page-enter.fresh .list-item:nth-child(6) { animation-delay: 175ms; }
+.page-enter.fresh :is(.stack, .stats) > :nth-child(n+7), .page-enter.fresh .list-item:nth-child(n+7) { animation-delay: 210ms; }
+@keyframes rise { from { opacity: 0; transform: translateY(10px); } }
 
 /* Koppen: groot en licht, nooit vet. */
 header.page { display: flex; align-items: center; gap: 8px; margin: 12px 0 16px; min-height: 44px; }
@@ -127,17 +170,18 @@ p { margin: 8px 0; }
 .truncate { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 
 .card { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 16px; box-shadow: var(--shadow-card); }
-.card.clickable { cursor: pointer; transition: background 0.15s; }
-.card.clickable:active { background: var(--surface-2); }
+.card.clickable { cursor: pointer; transition: background 0.15s, transform 0.25s var(--ease-spring); -webkit-tap-highlight-color: transparent; }
+.card.clickable:active { background: var(--surface-2); transform: scale(0.98); transition-duration: 0.08s; }
 
 /* Knoppen: omlijnd (standaard), primair (inkt), status (groen), tekst (teal). */
 .btn {
   display: inline-flex; align-items: center; justify-content: center; gap: 6px;
   border: 1px solid var(--border); border-radius: 6px; padding: 8px 12px; min-height: 44px;
   background: transparent; color: var(--text); cursor: pointer; font-size: 15px; font-weight: 500;
-  transition: transform 0.1s, opacity 0.15s, background 0.15s;
+  transition: transform 0.25s var(--ease-spring), opacity 0.15s, background 0.15s;
+  -webkit-tap-highlight-color: transparent;
 }
-.btn:active { transform: scale(0.97); }
+.btn:active { transform: scale(0.96); transition-duration: 0.08s; }
 .btn.primary { background: var(--primary-bg); color: var(--primary-text); border-color: transparent; border-radius: 12px; }
 .btn.accent { background: var(--accent); color: var(--on-accent); border-color: transparent; border-radius: 12px; }
 .btn.good { background: var(--good); color: var(--on-good); border-color: transparent; border-radius: 12px; }
@@ -161,6 +205,8 @@ input[type="checkbox"] { accent-color: var(--accent); width: 20px; height: 20px;
 .chips { display: flex; gap: 6px; overflow-x: auto; padding-bottom: 4px; scrollbar-width: none; }
 .chips.wrap { flex-wrap: wrap; overflow: visible; }
 .chip { flex: none; border: 1px solid var(--border); background: transparent; border-radius: 9999px; padding: 6px 12px; font-size: 14px; cursor: pointer; min-height: 36px; }
+.chip { transition: background 0.2s, border-color 0.2s, color 0.2s, transform 0.25s var(--ease-spring); -webkit-tap-highlight-color: transparent; }
+.chip:active { transform: scale(0.94); transition-duration: 0.08s; }
 .chip.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
 .badge { display: inline-block; font-size: 12px; font-weight: 500; padding: 2px 8px; border-radius: 9999px; background: var(--accent); color: var(--on-accent); vertical-align: 2px; }
 .badge.soft { background: var(--accent-soft); color: var(--accent-text); }
@@ -176,7 +222,12 @@ nav.tabbar {
   padding-bottom: env(safe-area-inset-bottom); height: calc(var(--tabbar) + env(safe-area-inset-bottom));
 }
 nav.tabbar button { flex: 1; background: none; border: 0; color: var(--icon); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; font-size: 11px; cursor: pointer; }
+nav.tabbar button { transition: color 0.2s; -webkit-tap-highlight-color: transparent; }
+nav.tabbar button svg { transition: transform 0.25s var(--ease-spring); }
+nav.tabbar button:active svg { transform: scale(0.85); transition-duration: 0.08s; }
 nav.tabbar button.on { color: var(--accent-text); }
+nav.tabbar button.on svg { animation: tab-pop 0.4s var(--ease-spring); }
+@keyframes tab-pop { 0% { transform: scale(0.85); } 60% { transform: scale(1.12); } 100% { transform: none; } }
 
 /* Actieve workout */
 .workout-head {
@@ -206,7 +257,8 @@ nav.tabbar button.on { color: var(--accent-text); }
 .suggestion > button { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; padding: 8px 10px; text-align: left; cursor: pointer; min-height: 40px; }
 .suggestion > button svg { color: var(--icon); transition: transform 0.2s; flex: none; }
 .suggestion.open > button svg { transform: rotate(180deg); }
-.suggestion .detail { padding: 0 10px 10px; color: var(--muted); }
+.suggestion .detail { padding: 0 10px 10px; color: var(--muted); animation: reveal 0.25s var(--ease-out); }
+@keyframes reveal { from { opacity: 0; transform: translateY(-4px); } }
 .suggestion .detail p { margin: 0 0 6px; }
 
 .set-head, .set-row { display: grid; grid-template-columns: 34px minmax(0, 1fr) 72px 60px 44px; align-items: center; gap: 6px; }
@@ -214,9 +266,12 @@ nav.tabbar button.on { color: var(--accent-text); }
 .set-head span:nth-child(2) { text-align: left; }
 .swipe { position: relative; overflow: hidden; border-radius: 10px; margin-top: 4px; }
 .swipe .behind { position: absolute; inset: 0; display: flex; align-items: center; justify-content: flex-end; padding-right: 16px; background: var(--bad); color: #fff; font-size: 14px; gap: 6px; }
-.set-row { position: relative; background: var(--surface); padding: 2px 4px; border-radius: 10px; touch-action: pan-y; transition: transform 0.2s ease; }
-.set-row.dragging { transition: none; }
-.set-row.done { background: linear-gradient(var(--good-soft), var(--good-soft)), var(--surface); }
+.swipe { animation: rise 0.3s var(--ease-out); }
+.set-row { position: relative; background-color: var(--surface); padding: 2px 4px; border-radius: 10px; touch-action: pan-y; transition: transform 0.25s var(--ease-out), background-color 0.35s ease; }
+.set-row.dragging { transition: background-color 0.35s ease; }
+.set-row.done { background-color: color-mix(in srgb, var(--good) 12%, var(--surface)); }
+.set-row .value-btn { transition: background-color 0.3s ease, transform 0.25s var(--ease-spring); }
+.value-btn:active { transform: scale(0.94); transition-duration: 0.08s; }
 .prev { font-size: 13px; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .value-btn { background: var(--surface-2); border: 1px solid transparent; border-radius: 10px; min-height: 44px; font-size: 18px; font-weight: 500; cursor: pointer; display: flex; flex-direction: column; align-items: center; justify-content: center; line-height: 1.1; padding: 2px; color: var(--text); }
 .value-btn.blank { color: var(--muted); font-weight: 400; font-size: 15px; }
@@ -227,8 +282,12 @@ nav.tabbar button.on { color: var(--accent-text); }
 .set-type.drop { color: var(--accent-text); }
 .set-type.failure { color: var(--bad); }
 .check { width: 44px; height: 44px; border-radius: 12px; border: 1px solid var(--border); background: transparent; cursor: pointer; color: var(--icon); display: flex; align-items: center; justify-content: center; }
-.check.on { background: var(--good); border-color: var(--good); color: var(--on-good); animation: pop 0.25s ease; }
-@keyframes pop { 50% { transform: scale(1.12); } }
+.check { transition: background-color 0.2s, border-color 0.2s, color 0.2s, transform 0.25s var(--ease-spring); -webkit-tap-highlight-color: transparent; }
+.check:active { transform: scale(0.88); transition-duration: 0.08s; }
+.check.on { background: var(--good); border-color: var(--good); color: var(--on-good); animation: pop 0.4s var(--ease-spring); }
+.check.on svg { animation: check-in 0.3s var(--ease-out); }
+@keyframes pop { 0% { transform: scale(0.88); } 50% { transform: scale(1.15); } 100% { transform: none; } }
+@keyframes check-in { from { transform: scale(0.4) rotate(-20deg); opacity: 0; } }
 
 /* Set bewerken: grote stappers */
 .stepper { display: grid; grid-template-columns: 56px 1fr 56px; gap: 8px; align-items: center; }
@@ -244,10 +303,13 @@ nav.tabbar button.on { color: var(--accent-text); }
   max-width: 696px; margin: 0 auto;
   background: var(--surface); border: 1px solid var(--border); border-radius: 16px;
   padding: 12px; display: flex; gap: 12px; align-items: center;
-  animation: rest-in 0.25s ease-out;
+  animation: rest-in 0.4s var(--ease-spring);
 }
-.rest.over { border-color: var(--accent); }
-@keyframes rest-in { from { transform: translateY(16px); opacity: 0; } to { transform: none; opacity: 1; } }
+.rest.over { border-color: var(--accent); animation: rest-done 0.5s var(--ease-spring); }
+.rest.leaving { animation: rest-out 0.2s var(--ease-in) forwards; }
+@keyframes rest-in { from { transform: translateY(calc(100% + 24px)); opacity: 0; } }
+@keyframes rest-out { to { transform: translateY(calc(100% + 24px)); opacity: 0; } }
+@keyframes rest-done { 40% { transform: scale(1.03); } }
 .ring { position: relative; width: 84px; height: 84px; flex: none; }
 .ring svg { transform: rotate(-90deg); display: block; }
 .ring .track { stroke: var(--surface-2); }
@@ -256,26 +318,34 @@ nav.tabbar button.on { color: var(--accent-text); }
 .rest .next { font-size: 14px; color: var(--muted); }
 .rest .next b { color: var(--text); }
 
-.banner { position: fixed; left: 12px; right: 12px; bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + 10px); max-width: 696px; margin: 0 auto; z-index: 24; background: var(--accent); color: var(--on-accent); border-radius: 12px; padding: 12px 14px; font-weight: 500; cursor: pointer; }
+.banner { animation: rest-in 0.4s var(--ease-spring); position: fixed; left: 12px; right: 12px; bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + 10px); max-width: 696px; margin: 0 auto; z-index: 24; background: var(--accent); color: var(--on-accent); border-radius: 12px; padding: 12px 14px; font-weight: 500; cursor: pointer; }
 
 /* Sheets en dialogen */
-.overlay { position: fixed; inset: 0; background: var(--overlay); z-index: 50; display: flex; align-items: flex-end; justify-content: center; animation: fade-in 0.2s ease; }
+.overlay { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; }
+/* De verduistering is een aparte laag, zodat hij kan meelopen als je een sheet omlaag veegt. */
+.overlay::before { content: ''; position: absolute; inset: 0; background: var(--overlay); opacity: var(--dim, 1); animation: fade-in 0.25s ease; }
+.overlay > * { position: relative; }
 .overlay.center { align-items: center; padding: 24px; }
-.overlay.closing { animation: fade-out 0.18s ease forwards; }
-.overlay.closing .sheet { animation: sheet-out 0.18s ease forwards; }
+.overlay.closing::before { animation: fade-out 0.22s ease forwards; }
+.overlay.closing .sheet { animation: sheet-out 0.22s var(--ease-in) forwards; }
+.overlay.closing .dialog { animation: dialog-out 0.16s ease forwards; }
 @keyframes fade-in { from { opacity: 0; } }
 @keyframes fade-out { to { opacity: 0; } }
 @keyframes sheet-in { from { transform: translateY(100%); } }
 @keyframes sheet-out { to { transform: translateY(100%); } }
-@keyframes dialog-in { from { transform: scale(0.96); opacity: 0; } }
-.sheet { background: var(--bg); width: 100%; max-width: 720px; max-height: 92dvh; border-radius: 16px 16px 0 0; padding: 6px 16px calc(16px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; animation: sheet-in 0.25s cubic-bezier(0.2, 0.8, 0.2, 1); border-top: 1px solid var(--border); }
+@keyframes dialog-in { from { transform: scale(1.08); opacity: 0; } }
+@keyframes dialog-out { to { transform: scale(0.96); opacity: 0; } }
+.sheet { background: var(--bg); width: 100%; max-width: 720px; max-height: 92dvh; border-radius: 16px 16px 0 0; padding: 6px 16px calc(16px + env(safe-area-inset-bottom)); display: flex; flex-direction: column; animation: sheet-in 0.42s var(--ease-out); border-top: 1px solid var(--border); transition: transform 0.35s var(--ease-out); }
+.sheet.dragging { transition: none; }
+.sheet-drag { touch-action: none; cursor: grab; flex: none; user-select: none; -webkit-user-select: none; }
 .sheet-grip { width: 36px; height: 4px; border-radius: 2px; background: var(--border); margin: 4px auto 6px; flex: none; }
 .sheet-head { display: grid; grid-template-columns: 80px minmax(0, 1fr) 80px; align-items: center; margin-bottom: 8px; text-align: center; }
 .sheet-head .btn.ghost { justify-self: start; padding-left: 0; }
 .sheet-actions { justify-self: end; }
 .sheet .body { overflow-y: auto; flex: 1; margin: 0 -16px; padding: 0 16px 8px; }
-.dialog { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 20px; width: 100%; max-width: 360px; animation: dialog-in 0.18s ease; }
-.list-item { display: flex; align-items: center; gap: 10px; padding: 12px 2px; border-bottom: 1px solid var(--border); cursor: pointer; min-height: 48px; }
+.dialog { background: var(--surface); border: 1px solid var(--border); border-radius: 16px; padding: 20px; width: 100%; max-width: 360px; animation: dialog-in 0.28s var(--ease-out); }
+.list-item { display: flex; align-items: center; gap: 10px; padding: 12px 2px; border-bottom: 1px solid var(--border); cursor: pointer; min-height: 48px; transition: background 0.2s; -webkit-tap-highlight-color: transparent; }
+.list-item:active { background: var(--surface-2); transition-duration: 0.05s; }
 .list-item:last-child { border-bottom: 0; }
 .list-item.on { color: var(--accent-text); }
 .list-item.danger { color: var(--bad); }
@@ -296,13 +366,25 @@ nav.tabbar button.on { color: var(--accent-text); }
   position: fixed; top: calc(env(safe-area-inset-top) + 12px); left: 50%; transform: translateX(-50%);
   background: var(--primary-bg); color: var(--primary-text); padding: 8px 8px 8px 16px; border-radius: 12px; z-index: 60;
   width: max-content; max-width: calc(100vw - 32px); display: flex; align-items: center; gap: 8px; min-height: 44px;
-  animation: toast-in 0.2s ease-out; font-size: 14px;
+  animation: toast-in 0.45s var(--ease-spring); font-size: 14px;
 }
+.toast.leaving { animation: toast-out 0.22s var(--ease-in) forwards; }
 .toast .btn.ghost { color: var(--primary-text); text-decoration: underline; }
-@keyframes toast-in { from { opacity: 0; transform: translate(-50%, -8px); } }
+@keyframes toast-in { from { opacity: 0; transform: translate(-50%, -24px) scale(0.92); } }
+@keyframes toast-out { to { opacity: 0; transform: translate(-50%, -24px) scale(0.96); } }
+
+/* Workout afgerond: vinkje tekent zich, records springen erin. */
+.done-mark { display: flex; justify-content: center; margin: 24px 0 0; color: var(--good); }
+.done-mark svg { stroke: currentColor; animation: pop 0.5s var(--ease-spring) 0.1s both; }
+.done-mark circle { stroke-dasharray: 183; stroke-dashoffset: 183; animation: draw 0.5s var(--ease-out) forwards; }
+.done-mark path { stroke-dasharray: 40; stroke-dashoffset: 40; animation: draw 0.35s var(--ease-out) 0.4s forwards; }
+@keyframes draw { to { stroke-dashoffset: 0; } }
+.pop-in { animation: pop-in-badge 0.45s var(--ease-spring) 0.6s both; }
+@keyframes pop-in-badge { from { transform: scale(0.4); opacity: 0; } }
 
 details summary { cursor: pointer; color: var(--accent-text); }
 
 @media (prefers-reduced-motion: reduce) {
-  *, *::before, *::after { animation-duration: 0.01ms !important; transition-duration: 0.01ms !important; }
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
+  ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }

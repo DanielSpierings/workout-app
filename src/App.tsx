@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect } from 'react';
+import { useEffect, useState, type ReactNode } from 'react';
 import { db, withDefaults } from './db';
 import { TabBar } from './components/TabBar';
 import { ConfirmHost } from './components/Confirm';
@@ -50,7 +50,7 @@ export function App() {
 
   return (
     <div className="app">
-      <div className="page-enter" key={`${section}/${id ?? ''}`}>{page}</div>
+      <Page key={`${section}/${id ?? ''}`}>{page}</Page>
       {active && tab !== 'workout' && (
         <div className="banner" onClick={() => go('workout')}>
           Workout bezig: {active.name} · terug naar workout
@@ -61,4 +61,15 @@ export function App() {
       <ConfirmHost />
     </div>
   );
+}
+
+/** Paginawrapper: speelt de binnenkomst af, met lijsten die kort na elkaar verschijnen.
+ *  Na de binnenkomst gaat `fresh` eraf, zodat later toegevoegde items niet vertraagd verschijnen. */
+function Page({ children }: { children: ReactNode }) {
+  const [fresh, setFresh] = useState(true);
+  useEffect(() => {
+    const t = setTimeout(() => setFresh(false), 700);
+    return () => clearTimeout(t);
+  }, []);
+  return <div className={`page-enter ${fresh ? 'fresh' : ''}`}>{children}</div>;
 }

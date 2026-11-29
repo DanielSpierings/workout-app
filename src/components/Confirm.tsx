@@ -20,17 +20,20 @@ export function confirmDialog(opts: { title: string; message?: string; confirmLa
 
 export function ConfirmHost() {
   const [req, setReq] = useState<Request | null>(null);
+  const [closing, setClosing] = useState(false);
   useEffect(() => {
-    open = setReq;
+    open = (r) => { setClosing(false); setReq(r); };
     return () => { open = null; };
   }, []);
   if (!req) return null;
   const answer = (ok: boolean) => {
+    if (closing) return;
     req.resolve(ok);
-    setReq(null);
+    setClosing(true);
+    setTimeout(() => { setReq((r) => (r === req ? null : r)); setClosing(false); }, 160);
   };
   return (
-    <div className="overlay center" onClick={() => answer(false)}>
+    <div className={`overlay center ${closing ? 'closing' : ''}`} onClick={() => answer(false)}>
       <div className="dialog" role="alertdialog" aria-label={req.title} onClick={(e) => e.stopPropagation()}>
         <h3>{req.title}</h3>
         {req.message && <p className="muted small">{req.message}</p>}

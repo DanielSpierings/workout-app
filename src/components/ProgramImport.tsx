@@ -2,7 +2,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { useState } from 'react';
 import { db } from '../db';
 import type { Exercise } from '../types';
-import { buildProgram, type MatchStatus, type ProgramAnalysis } from '../lib/programImport';
+import { buildProgram, reuseTemplateIds, type MatchStatus, type ProgramAnalysis } from '../lib/programImport';
 import { Sheet } from './Sheet';
 import { toast } from './Toast';
 
@@ -15,15 +15,22 @@ const STATUS: Record<MatchStatus, { label: string; cls: string }> = {
 const NEW = '__new__';
 
 /** Voorbeeld van een programma-import: controleer per oefeningnaam de koppeling en importeer. */
-export function ProgramImport({ analysis, onClose }: { analysis: ProgramAnalysis; onClose: () => void }) {
+export function ProgramImport({ analysis, onClose, matchByName = false }: {
+  analysis: ProgramAnalysis;
+  onClose: () => void;
+  /** Bestaande templates met dezelfde naam bijwerken in plaats van nieuwe toe te voegen. */
+  matchByName?: boolean;
+}) {
   const exercises = useLiveQuery(() => db.exercises.orderBy('name').toArray(), []) ?? [];
-  const existingIds = useLiveQuery(async () => new Set(await db.templates.toCollection().primaryKeys()), []);
+  const existing = useLiveQuery(() => db.templates.toArray(), []);
+  const existingIds = new Set(existing?.map((t) => t.id));
   const [choices, setChoices] = useState<Record<string, string | null>>({});
   const [busy, setBusy] = useState(false);
   const { program, mappings } = analysis;
 
-  const preview = exercises.length ? buildProgram(analysis, exercises, choices) : null;
-  const replacing = preview?.templates.filter((t) => existingIds?.has(t.id)).length ?? 0;
+  const built = exercises.length && existing ? buildProgram(analysis, exercises, choices) : null;
+  const preview = built && matchByName ? { ...built, templates: reuseTemplateIds(built.templates, existing!) } : built;
+  const replacing = preview?.templates.filter((t) => existingIds.has(t.id)).length ?? 0;
 
   const confirm = async () => {
     if (!preview) return;
@@ -55,7 +62,7 @@ export function ProgramImport({ analysis, onClose }: { analysis: ProgramAnalysis
       <h3>{program.program.name}</h3>
       <p className="small muted" style={{ margin: '4px 0 12px' }}>
         {program.workouts.length} workouts: {program.workouts.map((w) => w.name).join(', ')}.
-        {replacing > 0 && ` ${replacing} bestaande template(s) van dit programma worden bijgewerkt.`}
+        {replacing > 0 && ` ${replacing} bestaande template(s) worden bijgewerkt; je geschiedenis blijft behouden.`}
       </p>
       <b className="small">Oefeningen koppelen</b>
       <p className="small muted" style={{ margin: '2px 0 4px' }}>

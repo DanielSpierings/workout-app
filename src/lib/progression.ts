@@ -51,7 +51,8 @@ export interface ProgressionOptions {
    * Geplande RPE uit een programma. Een programma kan bewust tot falen plannen
    * (laatste set RPE 10); dan telt alleen RPE die hoger uitvalt dan gepland als "te zwaar".
    */
-  plannedRpe?: { early: number; last: number };
+  /** Doel-RPE (midden van een bereik); `label` is de tekst uit de planning, bv. "7–8, laatste set 9". */
+  plannedRpe?: { early: number; last: number; label?: string };
   /** Zelf gekozen om vast te houden in plaats van te verhogen. */
   hold?: boolean;
   now?: number;
@@ -108,7 +109,9 @@ export function suggestProgression(
   const targetRpe = planned?.early ?? 10 - opts.targetRir;
   const rir = 10 - targetRpe;
   const effortHint = planned
-    ? planned.last !== planned.early
+    ? planned.label
+      ? `Doel-RPE ${planned.label}.`
+      : planned.last !== planned.early
       ? `Doel-RPE ${fmtRpe(planned.early)}, laatste set ${fmtRpe(planned.last)}.`
       : `Doel-RPE ${fmtRpe(planned.early)}.`
     : `Stop met ~${reserve(rir)} in reserve.`;

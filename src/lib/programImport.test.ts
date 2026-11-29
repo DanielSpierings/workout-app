@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { SEED_EXERCISES } from '../data/exercises';
-import { analyzeProgram, buildProgram, matchExercise, programTemplateId, validateProgram } from './programImport';
+import { analyzeProgram, buildProgram, matchExercise, programTemplateId, reuseTemplateIds, validateProgram } from './programImport';
+import { FULL_BODY_3X } from '../data/programs';
 
 const ex = (name: string, extra: Record<string, unknown> = {}) => ({
   name, working_sets: 3, reps: { min: 8, max: 10 }, ...extra,
@@ -76,7 +77,7 @@ describe('buildProgram', () => {
     expect(templates.map((t) => t.name)).toEqual(['Dag A', 'Dag B']);
     expect(templates[0].program).toBe('Testprogramma A/B');
     expect(templates[0].exercises.map((e) => e.exerciseId)).toEqual(['leg-press', 'lateral-raise-dumbbell', 'pec-deck']);
-    expect(templates[0].exercises[0]).toMatchObject({ sets: 3, repMin: 8, repMax: 10, warmupSets: 2, restSeconds: 120, rpe: 7.5 });
+    expect(templates[0].exercises[0]).toMatchObject({ sets: 3, repMin: 8, repMax: 10, warmupSets: 2, restSeconds: 120, rpe: 7, rpeMax: 8 });
     expect(templates[0].exercises[1]).toMatchObject({
       supersetGroup: 1, restSeconds: 30, rpe: 9, lastSetRpe: 10,
       notes: 'Rustig laten zakken. Alternatieven: Cable Lateral Raise',
@@ -98,5 +99,34 @@ describe('buildProgram', () => {
     expect(templates[0].exercises[2].exerciseId).toBe('chest-fly-dumbbell');
     expect(newExercises.map((e) => e.name)).toEqual(['Cable Row']);
     expect(newExercises[0].id).toBe('cable-row');
+  });
+});
+
+describe('reuseTemplateIds', () => {
+  it('werkt bestaande templates met dezelfde naam bij in plaats van te verdubbelen', () => {
+    const { templates } = buildProgram(analyzeProgram(FULL_BODY_3X, SEED_EXERCISES), SEED_EXERCISES);
+    const out = reuseTemplateIds(templates, [
+      { id: 'mijn-fb1', name: 'full body #1 ' },
+      { id: templates[1].id, name: 'Full Body #2' },
+    ]);
+    expect(out.map((t) => t.id)).toEqual(['mijn-fb1', templates[1].id, templates[2].id]);
+  });
+});
+
+describe('ingebouwd programma Full-Body Split 3x/week', () => {
+  const { templates } = buildProgram(analyzeProgram(FULL_BODY_3X, SEED_EXERCISES), SEED_EXERCISES);
+
+  it('heeft drie workouts met elk zes oefeningen', () => {
+    expect(templates.map((t) => t.name)).toEqual(['Full Body #1', 'Full Body #2', 'Full Body #3']);
+    expect(templates.every((t) => t.exercises.length === 6)).toBe(true);
+  });
+
+  it('neemt de vroege en laatste RPE uit het schema over', () => {
+    const [fb1, fb2, fb3] = templates;
+    expect(fb1.exercises[0]).toMatchObject({ sets: 3, repMin: 6, repMax: 8, rpe: 7, lastSetRpe: 8, restSeconds: 180, warmupSets: 2 });
+    expect(fb1.exercises[0].rpeMax).toBeUndefined();
+    expect(fb1.exercises[1]).toMatchObject({ rpe: 7, rpeMax: 8, lastSetRpe: 9 });
+    expect(fb2.exercises[5]).toMatchObject({ sets: 3, repMin: 10, repMax: 12, rpe: 9, lastSetRpe: 10, warmupSets: 0 });
+    expect(fb3.exercises[0]).toMatchObject({ repMin: 8, repMax: 10, rpe: 6, lastSetRpe: 7 });
   });
 });

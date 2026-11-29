@@ -164,8 +164,6 @@ export function analyzeProgram(data: unknown, exercises: Exercise[]): ProgramAna
   return { program, mappings: names.map((name) => ({ name, ...matchExercise(name, exercises) })) };
 }
 
-const mid = (r: Range) => Math.round(((r.min + r.max) / 2) * 2) / 2;
-
 function planFor(e: ProgramExerciseJson): Omit<TemplateExercise, 'exerciseId'> {
   const notes = [
     e.note?.trim(),
@@ -179,8 +177,10 @@ function planFor(e: ProgramExerciseJson): Omit<TemplateExercise, 'exerciseId'> {
     warmupSets: e.warmup_sets ? e.warmup_sets.min : undefined,
     restSeconds: e.rest_seconds ? e.rest_seconds.min : undefined,
     supersetGroup: e.superset_group ?? undefined,
-    rpe: e.early_set_rpe ? mid(e.early_set_rpe) : undefined,
-    lastSetRpe: e.last_set_rpe ? mid(e.last_set_rpe) : undefined,
+    rpe: e.early_set_rpe?.min,
+    rpeMax: e.early_set_rpe && e.early_set_rpe.max !== e.early_set_rpe.min ? e.early_set_rpe.max : undefined,
+    lastSetRpe: e.last_set_rpe?.min,
+    lastSetRpeMax: e.last_set_rpe && e.last_set_rpe.max !== e.last_set_rpe.min ? e.last_set_rpe.max : undefined,
     notes: notes || undefined,
   };
 }
@@ -228,4 +228,26 @@ export function buildProgram(
       .map((e) => ({ exerciseId: resolved.get(e.name.trim())!, ...planFor(e) })),
   }));
   return { templates, newExercises };
+}
+
+/**
+ * Geeft programma-templates het id van een bestaande template met dezelfde naam
+ * (bv. een zelfgemaakte "Full Body #1"), zodat die wordt bijgewerkt in plaats van
+ * verdubbeld en de geschiedenis per template doorloopt.
+ */
+export function reuseTemplateIds(templates: Template[], existing: Pick<Template, 'id' | 'name'>[]): Template[] {
+  const ids = new Set(existing.map((t) => t.id));
+  const byName = new Map<string, string>();
+  for (const t of existing) {
+    const key = t.name.trim().toLowerCase();
+    if (!byName.has(key)) byName.set(key, t.id);
+  }
+  const taken = new Set<string>();
+  return templates.map((t) => {
+    if (ids.has(t.id)) return t;
+    const id = byName.get(t.name.trim().toLowerCase());
+    if (!id || taken.has(id)) return t;
+    taken.add(id);
+    return { ...t, id };
+  });
 }

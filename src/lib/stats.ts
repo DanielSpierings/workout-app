@@ -33,6 +33,8 @@ export interface ExerciseSession {
   target?: { weight: number | null; reps: number };
   /** Door jezelf gemarkeerd als zwaar. */
   hard?: boolean;
+  /** De engine adviseerde voor deze sessie een deload; de telling voor stagnatie begint daarna opnieuw. */
+  deload?: boolean;
 }
 
 /** Alle afgeronde sessies van één oefening, oudste eerst. */
@@ -53,6 +55,7 @@ export function exerciseSessions(workouts: Workout[], exerciseId: string): Exerc
         volume: sets.reduce((a, s) => a + setVolume(s), 0),
         ...(e.target ? { target: e.target } : {}),
         ...(e.hard ? { hard: true } : {}),
+        ...(e.suggestion?.startsWith('deload|') ? { deload: true } : {}),
       });
     }
   }

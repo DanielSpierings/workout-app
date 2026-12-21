@@ -25,6 +25,11 @@ import { e1rm, type ExerciseSession } from './stats';
  *    Zonder RPE kun je een oefening als "zwaar" markeren; dat telt hetzelfde.
  * 5. Geen vooruitgang in herhalingen over 3 sessies op hetzelfde gewicht, of
  *    twee sessies onder de ondergrens: deload van ~10% en daarna opnieuw opbouwen.
+ *    Bij lage gewichten rondt 90% vaak af op hetzelfde gewicht (6 kg → 5,4 → 6).
+ *    Dan gaat de engine één gewichtsstap omlaag als dat hooguit ~20% lichter is;
+ *    is de stap groter (6 → 4 kg), dan wordt het een volume-deload: zelfde gewicht,
+ *    ongeveer de helft van de sets, op de ondergrens. Na een deload begint de telling
+ *    voor stagnatie opnieuw, zodat hij niet elke sessie terugkomt.
  * 6. Langer dan 4 weken niet gedaan: start op ~90% om weer in te komen.
  */
 
@@ -61,6 +66,20 @@ export interface ProgressionOptions {
 const DAY = 86_400_000;
 const LONG_BREAK_DAYS = 28;
 const STALL_SESSIONS = 3;
+/** Grootste gewichtsdaling die nog als deload of terugkeer telt (de stap 10 → 8 kg is precies 20%). */
+const MAX_DROP = 0.2;
+
+/**
+ * ~90% van het gewicht, afgerond op de gewichtsstap. Rondt dat af op hetzelfde (of een
+ * hoger) gewicht, dan één stap omlaag, maar alleen als dat hooguit MAX_DROP lichter is.
+ * Geeft null als lichter niet zinvol kan: dan moet de deload via volume.
+ */
+export function lighterWeight(weight: number, step: number): number | null {
+  const ninety = roundTo(weight * 0.9, step);
+  if (ninety < weight - 0.01) return ninety;
+  const oneStep = roundTo(weight - step, step);
+  return oneStep > 0 && oneStep >= weight * (1 - MAX_DROP) - 0.01 ? oneStep : null;
+}
 
 export function roundTo(value: number, step: number): number {
   return Number((Math.round(value / step) * step).toFixed(2));
@@ -149,20 +168,26 @@ export function suggestProgression(
   // Terugkeer na een lange pauze.
   const daysSince = (now - last.date) / DAY;
   if (daysSince > LONG_BREAK_DAYS) {
-    const weight = bodyweightOnly ? 0 : roundTo(W * 0.9, step);
+    const lighter = bodyweightOnly ? null : lighterWeight(W, step);
+    const weight = bodyweightOnly ? 0 : lighter ?? W;
     return {
       action: 'return',
       targets: repeat(setCount, { weight, reps: repMin }),
       explanation:
-        `Je hebt deze oefening ${Math.round(daysSince)} dagen niet gedaan. Start op ~90%` +
-        (bodyweightOnly ? '' : ` (${fmt(weight)})`) +
+        `Je hebt deze oefening ${Math.round(daysSince)} dagen niet gedaan. ` +
+        (bodyweightOnly
+          ? 'Start op ~90%'
+          : lighter != null
+            ? `Start op ~${Math.round((weight / W) * 100)}% (${fmt(weight)})`
+            : `Start op ${fmt(W)} (een stap lichter is te veel), op ${repMin} herhalingen met ruim reserve,`) +
         ` en bouw de komende sessies weer op; kracht komt na een pauze snel terug.`,
     };
   }
 
   // Stagnatie of achteruitgang op hetzelfde gewicht → deload.
+  // De reeks stopt bij een ander gewicht of bij een deload: daarna begint de telling opnieuw.
   const streak: ExerciseSession[] = [];
-  for (let i = history.length - 1; i >= 0 && same(history[i].topWeight, W); i--) streak.unshift(history[i]);
+  for (let i = history.length - 1; i >= 0 && same(history[i].topWeight, W) && !history[i].deload; i--) streak.unshift(history[i]);
   // Op gelijk gewicht is het gemiddelde aantal herhalingen per werkset de maat voor vooruitgang,
   // zodat ook winst in de latere sets (8,7,7 → 8,8,7) meetelt.
   const meanReps = (s: ExerciseSession) => {
@@ -178,15 +203,28 @@ export function suggestProgression(
     streak.slice(-2).every((s) => Math.min(...topSets(s).map((x) => x.reps ?? 0)) < repMin);
 
   if (!bodyweightOnly && (stalled || failedTwice)) {
-    const weight = roundTo(W * 0.9, step);
+    const reason = failedTwice
+      ? `Twee sessies achter elkaar onder de ${repMin} herhalingen op ${fmt(W)}.`
+      : `Geen vooruitgang in herhalingen over ${STALL_SESSIONS} sessies op ${fmt(W)}.`;
+    const weight = lighterWeight(W, step);
+    if (weight != null) {
+      return {
+        action: 'deload',
+        targets: repeat(setCount, { weight, reps: Math.min(repMin + 2, repMax) }),
+        explanation:
+          `${reason} Deload naar ~${Math.round((weight / W) * 100)}% (${fmt(weight)}) om vermoeidheid kwijt te raken, ` +
+          `daarna weer opbouwen.`,
+      };
+    }
+    // Eén gewichtsstap is hier te grote sprong (bv. 6 → 4 kg): deload via volume.
+    const sets = Math.max(1, Math.ceil(setCount / 2));
     return {
       action: 'deload',
-      targets: repeat(setCount, { weight, reps: Math.min(repMin + 2, repMax) }),
+      targets: repeat(sets, { weight: W, reps: repMin }),
       explanation:
-        (failedTwice
-          ? `Twee sessies achter elkaar onder de ${repMin} herhalingen op ${fmt(W)}.`
-          : `Geen vooruitgang in herhalingen over ${STALL_SESSIONS} sessies op ${fmt(W)}.`) +
-        ` Deload naar ~90% (${fmt(weight)}) om vermoeidheid kwijt te raken, daarna weer opbouwen.`,
+        `${reason} Een stap lichter (${fmt(Math.max(0, W - step))}) is hier te grote sprong, dus deload via volume: ` +
+        `zelfde gewicht, ${sets} ${sets === 1 ? 'set' : 'sets'} van ${repMin} herhalingen met ruim reserve. ` +
+        `Daarna weer opbouwen.`,
     };
   }
 

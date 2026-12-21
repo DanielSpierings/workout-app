@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import type { Exercise, WorkoutSet } from '../types';
-import { roundTo, suggestProgression } from './progression';
+import { lighterWeight, roundTo, suggestProgression } from './progression';
 import { e1rm, type ExerciseSession } from './stats';
 
 const bench: Exercise = {
@@ -157,6 +157,50 @@ describe('suggestProgression', () => {
       session(9, 80, [8, 8, 7]), session(6, 80, [8, 7, 7]), session(3, 80, [8, 7, 7]),
     ], opts);
     expect(s.action).toBe('deload');
+  });
+
+  describe('deload bij lage gewichten', () => {
+    const lateral: Exercise = {
+      id: 'lateral', name: 'Lateral Raise (Dumbbell)', muscle: 'shoulders', equipment: 'dumbbell',
+      lowerBody: false, repMin: 12, repMax: 15,
+    };
+    const stalled = (w: number) => [session(21, w, [13, 12, 12]), session(14, w, [13, 12, 12]), session(7, w, [13, 12, 12])];
+
+    it('gaat één stap omlaag als 90% afrondt op hetzelfde gewicht (10 → 9 → 10 kg)', () => {
+      const s = suggestProgression(lateral, stalled(10), opts);
+      expect(s.action).toBe('deload');
+      expect(s.targets.map((t) => t.weight)).toEqual([8, 8, 8]);
+    });
+
+    it('deload via volume als één stap te grote sprong is (6 → 4 kg)', () => {
+      const s = suggestProgression(lateral, stalled(6), opts);
+      expect(s.action).toBe('deload');
+      expect(s.targets).toEqual([{ weight: 6, reps: 12 }, { weight: 6, reps: 12 }]);
+      expect(s.explanation).toContain('volume');
+    });
+
+    it('stelt na een deload niet meteen opnieuw een deload voor', () => {
+      const deloaded = { ...session(4, 6, [12, 12]), deload: true };
+      const after = [...stalled(6), deloaded, session(2, 6, [13, 12, 12])];
+      expect(suggestProgression(lateral, after, opts).action).toBe('reps');
+      // Pas na drie nieuwe sessies zonder vooruitgang weer.
+      const later = [...after, session(1, 6, [13, 12, 12]), { ...session(0.5, 6, [13, 12, 12]) }];
+      expect(suggestProgression(lateral, later, opts).action).toBe('deload');
+    });
+
+    it('start na een pauze niet met een te grote sprong omlaag', () => {
+      const s = suggestProgression(lateral, [session(40, 6, [14, 14, 13])], opts);
+      expect(s.action).toBe('return');
+      expect(s.targets[0]).toEqual({ weight: 6, reps: 12 });
+    });
+  });
+
+  it('lighterWeight: 90% waar mogelijk, anders één stap binnen 20%, anders null', () => {
+    expect(lighterWeight(82.5, 2.5)).toBe(75);
+    expect(lighterWeight(10, 2)).toBe(8);
+    expect(lighterWeight(6, 2)).toBeNull();
+    expect(lighterWeight(2, 2)).toBeNull();
+    expect(lighterWeight(20, 2)).toBe(18);
   });
 
   it('start lager na een lange pauze', () => {

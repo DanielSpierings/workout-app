@@ -1,5 +1,5 @@
 import { db } from '../db';
-import type { Exercise, Template, Workout } from '../types';
+import type { BodyEntry, DayLog, Exercise, Meal, NutritionGoals, Template, Workout } from '../types';
 import { toCsv } from './csv';
 import { importStrongCsv } from './strongImport';
 
@@ -10,23 +10,36 @@ export interface Backup {
   exercises: Exercise[];
   workouts: Workout[];
   templates: Template[];
+  /** Voeding en gewicht; ontbreekt in back-ups van vóór versie 0.3. */
+  meals?: Meal[];
+  days?: DayLog[];
+  body?: BodyEntry[];
+  goals?: NutritionGoals[];
 }
 
 export async function exportBackup(): Promise<Backup> {
-  const [exercises, workouts, templates] = await Promise.all([
+  const [exercises, workouts, templates, meals, days, body, goals] = await Promise.all([
     db.exercises.toArray(),
     db.workouts.toArray(),
     db.templates.toArray(),
+    db.meals.toArray(),
+    db.days.toArray(),
+    db.body.toArray(),
+    db.goals.toArray(),
   ]);
-  return { app: 'workout-app', version: 1, exportedAt: new Date().toISOString(), exercises, workouts, templates };
+  return { app: 'workout-app', version: 1, exportedAt: new Date().toISOString(), exercises, workouts, templates, meals, days, body, goals };
 }
 
 export async function restoreBackup(b: Backup): Promise<void> {
   if (b.app !== 'workout-app') throw new Error('Dit is geen back-up van deze app.');
-  await db.transaction('rw', db.exercises, db.workouts, db.templates, async () => {
+  await db.transaction('rw', [db.exercises, db.workouts, db.templates, db.meals, db.days, db.body, db.goals], async () => {
     await db.exercises.bulkPut(b.exercises);
     await db.workouts.bulkPut(b.workouts);
     await db.templates.bulkPut(b.templates);
+    await db.meals.bulkPut(b.meals ?? []);
+    await db.days.bulkPut(b.days ?? []);
+    await db.body.bulkPut(b.body ?? []);
+    await db.goals.bulkPut(b.goals ?? []);
   });
 }
 

@@ -1,13 +1,17 @@
 import Dexie, { type Table } from 'dexie';
-import type { Exercise, Settings, Template, Workout } from './types';
+import type { BodyEntry, DayLog, Exercise, Meal, NutritionGoals, Settings, Template, Workout } from './types';
 import { DEFAULT_SETTINGS } from './types';
 import { SEED_EXERCISES } from './data/exercises';
 
-class WorkoutDB extends Dexie {
+export class WorkoutDB extends Dexie {
   exercises!: Table<Exercise, string>;
   workouts!: Table<Workout, string>;
   templates!: Table<Template, string>;
   settings!: Table<Settings, string>;
+  meals!: Table<Meal, string>;
+  days!: Table<DayLog, string>;
+  body!: Table<BodyEntry, string>;
+  goals!: Table<NutritionGoals, string>;
 
   constructor() {
     super('workout-app');
@@ -16,6 +20,13 @@ class WorkoutDB extends Dexie {
       workouts: 'id, startedAt, endedAt, templateId',
       templates: 'id, name, updatedAt',
       settings: 'id',
+    });
+    // Versie 2: voeding en lichaamsgewicht. Bestaande tabellen blijven ongewijzigd.
+    this.version(2).stores({
+      meals: 'id, order',
+      days: 'date',
+      body: 'date',
+      goals: 'id',
     });
     this.on('populate', (tx) => {
       tx.table('exercises').bulkAdd(SEED_EXERCISES);

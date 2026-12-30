@@ -125,3 +125,54 @@ export const DEFAULT_SETTINGS: Settings = {
   soundKind: 'bell',
   theme: 'auto',
 };
+
+/** Een maaltijd die je in één tik kunt afvinken op het tabblad Voeding. */
+export interface Meal {
+  id: string;
+  name: string;
+  /** Eiwit in gram. */
+  protein: number;
+  kcal: number;
+  /** Vaste maaltijden vink je los af; bij het avondeten kies je er één. */
+  kind: 'fixed' | 'dinner';
+  order: number;
+}
+
+/** Kopie van de waarden op het moment van afvinken, zodat een latere wijziging je geschiedenis niet verandert. */
+export interface LoggedMeal {
+  id: string;
+  /** Leeg bij iets dat je los hebt toegevoegd. */
+  mealId?: string;
+  name: string;
+  protein: number;
+  kcal: number;
+  kind: 'fixed' | 'dinner' | 'extra';
+}
+
+export interface DayLog {
+  /** Lokale datum, JJJJ-MM-DD. */
+  date: string;
+  items: LoggedMeal[];
+}
+
+export interface BodyEntry {
+  /** Lokale datum, JJJJ-MM-DD; één meting per dag. */
+  date: string;
+  weight?: number;
+  waist?: number;
+}
+
+export interface NutritionGoals {
+  id: 'goals';
+  /** Eiwit per dag in gram. */
+  protein: number;
+  /** Richtlijn voor kcal per dag. */
+  kcal?: number;
+  goalWeight?: number;
+  /** JJJJ-MM-DD. */
+  goalDate?: string;
+  /** Hoeveel cm je taille mag toenemen. */
+  waistMax?: number;
+  /** Tussenpunt voor een doellijn die niet recht loopt: op `date` is `share` (0–1) van de toename bereikt. */
+  waypoint?: { date: string; share: number };
+}

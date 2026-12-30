@@ -388,3 +388,29 @@ details summary { cursor: pointer; color: var(--accent-text); }
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-delay: 0s !important; transition-duration: 0.01ms !important; }
   ::view-transition-group(*), ::view-transition-old(*), ::view-transition-new(*) { animation: none !important; }
 }
+
+/* Voeding: dagstrook, eiwit en afvinklijst. */
+.daystrip { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 4px; margin-bottom: 8px; }
+.daystrip button { background: none; border: 0; padding: 4px 0; min-height: 60px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; font-size: 12px; color: var(--muted); cursor: pointer; }
+.daystrip .dot { width: 32px; height: 32px; border-radius: 50%; border: 1px solid var(--border); display: flex; align-items: center; justify-content: center; font-size: 13px; color: var(--text); transition: background-color 0.2s, border-color 0.2s; }
+.daystrip .dot.some { background: var(--surface-2); }
+.daystrip .dot.ok { background: var(--good-soft); border-color: transparent; color: var(--good); }
+.daystrip button.on { color: var(--text); font-weight: 500; }
+.daystrip button.on .dot { box-shadow: 0 0 0 2px var(--accent-text); }
+.protein { margin: 2px 0 4px; }
+.protein b { font-size: 32px; font-weight: 300; letter-spacing: -0.02em; line-height: 1.2; }
+.card.meals { padding: 0 16px; }
+.meal { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 64px; padding: 8px 0; background: none; border: 0; border-bottom: 1px solid var(--border); text-align: left; }
+.meal:last-child { border-bottom: 0; }
+button.meal { cursor: pointer; }
+.meal .grow > span { display: block; }
+.meal .meal-name { overflow-wrap: anywhere; line-height: 1.35; }
+.meal .check { flex: none; }
+.meal .check:not(.on) svg { opacity: 0.35; }
+button.meal:active .check { transform: scale(0.88); }
+.meal-edit { display: flex; flex-direction: column; gap: 8px; padding: 12px; }
+.chart-read { display: flex; flex-wrap: wrap; gap: 2px 12px; margin-bottom: 4px; }
+.chart-read .key { display: inline-block; vertical-align: middle; margin-right: 2px; }
+.chart-read .key.dot { width: 7px; height: 7px; border-radius: 50%; background: var(--icon); }
+.chart-read .key.line { width: 14px; height: 2px; background: var(--accent-text); }
+.chart-read .key.dash { width: 14px; border-top: 2px dashed var(--muted); }

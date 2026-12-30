@@ -1,6 +1,7 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useEffect, useState, type ReactNode } from 'react';
 import { db, withDefaults } from './db';
+import { WorkoutBar } from './components/RestTimer';
 import { TabBar } from './components/TabBar';
 import { ConfirmHost } from './components/Confirm';
 import { ToastHost } from './components/Toast';
@@ -13,7 +14,7 @@ import { TemplateEditor } from './pages/TemplateEditor';
 import { WeightPage } from './pages/WeightPage';
 import { WorkoutDetail } from './pages/WorkoutDetail';
 import { WorkoutPage } from './pages/WorkoutPage';
-import { go, useRoute } from './router';
+import { useRoute } from './router';
 
 export function App() {
   const [section, id] = useRoute();
@@ -56,11 +57,7 @@ export function App() {
   return (
     <div className="app">
       <Page key={`${section}/${id ?? ''}`}>{page}</Page>
-      {active && tab !== 'workout' && (
-        <div className="banner" onClick={() => go('workout')}>
-          Workout bezig: {active.name} · terug naar workout
-        </div>
-      )}
+      {active && <WorkoutBar workout={active} settings={settings} onWorkoutTab={section === 'workout'} />}
       <TabBar current={tab} />
       <ToastHost />
       <ConfirmHost />

@@ -8,7 +8,8 @@ import { download, exportBackup, exportCsv, importStrong, restoreBackup, type Ba
 import { analyzeProgram, type ProgramAnalysis } from '../lib/programImport';
 import { BUILT_IN_PROGRAMS } from '../data/programs';
 import { REFERENCES } from '../lib/progression';
-import { formatClock } from '../lib/format';
+import { formatClock, formatDate } from '../lib/format';
+import { dayKey } from '../lib/nutrition';
 import { playSound, SOUND_LABELS } from '../lib/sound';
 
 export function SettingsPage({ settings }: { settings: Settings }) {
@@ -59,7 +60,7 @@ export function SettingsPage({ settings }: { settings: Settings }) {
         setAnalysis(analyzeProgram(b, await db.exercises.toArray()));
         return;
       }
-      if (!(await confirmDialog({ title: 'Back-up terugzetten?', message: `Back-up van ${b.exportedAt?.slice(0, 10)}. Bestaande items met hetzelfde ID worden overschreven.`, confirmLabel: 'Terugzetten' }))) return;
+      if (!(await confirmDialog({ title: 'Back-up terugzetten?', message: `Back-up van ${b.exportedAt ? formatDate(Date.parse(b.exportedAt)) : 'onbekende datum'}. Workouts, templates, metingen en instellingen uit de back-up vervangen dezelfde gegevens op dit toestel.`, confirmLabel: 'Terugzetten' }))) return;
       await restoreBackup(b);
       toast('Back-up teruggezet.');
     } catch (e) {
@@ -67,7 +68,7 @@ export function SettingsPage({ settings }: { settings: Settings }) {
     }
   };
 
-  const stamp = new Date().toISOString().slice(0, 10);
+  const stamp = dayKey();
 
   return (
     <>

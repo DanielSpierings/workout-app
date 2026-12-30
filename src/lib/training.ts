@@ -41,6 +41,12 @@ export function defaultRest(exercise: Exercise | undefined, settings: Settings):
   return exercise && !isCompound(exercise) ? settings.restIsolationSeconds : settings.restSeconds;
 }
 
+/** Eerstvolgende open set, of -1. Een overgeslagen set (zoals een opwarmset) vóór een afgevinkte telt niet mee. */
+export function nextOpenSet(e: WorkoutExercise): number {
+  const lastDone = e.sets.reduce((acc, s, j) => (s.done ? j : acc), -1);
+  return e.sets.findIndex((s, j) => !s.done && j > lastDone);
+}
+
 /** Plek van een oefening in haar superset: null als ze er niet in zit. */
 export function supersetPosition(list: WorkoutExercise[], index: number): { last: boolean; members: number[] } | null {
   const group = list[index]?.plan?.supersetGroup;

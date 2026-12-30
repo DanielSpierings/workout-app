@@ -19,8 +19,8 @@ export function LineChart({ points, unit = 'kg' }: { points: Point[]; unit?: str
     <div className="chart">
       <svg viewBox={`0 0 ${W} ${H}`} role="img" aria-label="Voortgangsgrafiek">
         <path d={`${d} L${sx(last.x)},${H - py} L${sx(points[0].x)},${H - py} Z`} fill="var(--accent-soft)" />
-        <path d={d} fill="none" stroke="var(--accent)" strokeWidth="2.5" strokeLinejoin="round" />
-        {points.length <= 40 && points.map((p, i) => <circle key={i} cx={sx(p.x)} cy={sy(p.y)} r="2.5" fill="var(--accent)" />)}
+        <path d={d} fill="none" stroke="var(--accent-text)" strokeWidth="2.5" strokeLinejoin="round" />
+        {points.length <= 40 && points.map((p, i) => <circle key={i} cx={sx(p.x)} cy={sy(p.y)} r="2.5" fill="var(--accent-text)" />)}
         <circle cx={sx(best.x)} cy={sy(best.y)} r="4.5" fill="var(--good)" />
         <text x={W - px} y={12} textAnchor="end" fontSize="11" fill="var(--muted)">max {formatNumber(best.y)} {unit}</text>
         <text x={px} y={H - 3} fontSize="11" fill="var(--muted)">{new Date(x0).toLocaleDateString('nl-NL', { month: 'short', year: '2-digit' })}</text>

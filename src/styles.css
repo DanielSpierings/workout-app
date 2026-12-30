@@ -208,7 +208,7 @@ input[type="checkbox"] { accent-color: var(--accent); width: 20px; height: 20px;
 .chip { transition: background 0.2s, border-color 0.2s, color 0.2s, transform 0.25s var(--ease-spring); -webkit-tap-highlight-color: transparent; }
 .chip:active { transform: scale(0.94); transition-duration: 0.08s; }
 .chip.on { background: var(--accent); border-color: var(--accent); color: var(--on-accent); }
-.badge { display: inline-block; font-size: 12px; font-weight: 500; padding: 2px 8px; border-radius: 9999px; background: var(--accent); color: var(--on-accent); vertical-align: 2px; }
+.badge { display: inline-block; white-space: nowrap; font-size: 12px; font-weight: 500; padding: 2px 8px; border-radius: 9999px; background: var(--accent); color: var(--on-accent); vertical-align: 2px; }
 .badge.soft { background: var(--accent-soft); color: var(--accent-text); }
 .badge.good { background: var(--good-soft); color: var(--good); }
 .badge.warn { background: var(--warn-soft); color: var(--warn); }
@@ -238,10 +238,10 @@ nav.tabbar button.on svg { animation: tab-pop 0.4s var(--ease-spring); }
 .app:has(.workout-head) { padding-top: 0; }
 .workout-head input.name { font-size: 24px; font-weight: 300; letter-spacing: -0.02em; background: transparent; border: 0; padding: 0; width: 100%; outline: none; }
 .progress { height: 4px; background: var(--surface-2); border-radius: 2px; overflow: hidden; margin-top: 8px; }
-.progress > div { height: 100%; background: var(--accent); border-radius: 2px; transition: width 0.3s ease; }
+.progress > div { height: 100%; background: var(--accent-text); border-radius: 2px; transition: width 0.3s ease; }
 
 .exercise-card { padding: 12px; transition: border-color 0.2s; }
-.exercise-card.current { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent), var(--shadow-card); }
+.exercise-card.current { border-color: var(--accent-text); box-shadow: inset 3px 0 0 var(--accent-text), var(--shadow-card); }
 .exercise-card h3 { cursor: pointer; }
 .meta-row { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin-top: 4px; }
 .rest-chip { display: inline-flex; align-items: center; gap: 4px; border: 1px solid var(--border); border-radius: 9999px; padding: 2px 10px 2px 6px; font-size: 13px; color: var(--text); background: transparent; cursor: pointer; min-height: 30px; }
@@ -257,6 +257,10 @@ nav.tabbar button.on svg { animation: tab-pop 0.4s var(--ease-spring); }
 .suggestion > button { display: flex; align-items: center; gap: 8px; width: 100%; background: none; border: 0; padding: 8px 10px; text-align: left; cursor: pointer; min-height: 40px; }
 .suggestion > button svg { color: var(--icon); transition: transform 0.2s; flex: none; }
 .suggestion.open > button svg { transform: rotate(180deg); }
+.suggestion > summary { display: flex; align-items: center; gap: 8px; min-height: 44px; padding: 8px 10px; color: var(--text); list-style: none; }
+.suggestion > summary::-webkit-details-marker { display: none; }
+.suggestion > summary svg { color: var(--icon); transition: transform 0.2s; flex: none; }
+.suggestion[open] > summary svg { transform: rotate(180deg); }
 .suggestion .detail { padding: 0 10px 10px; color: var(--muted); animation: reveal 0.25s var(--ease-out); }
 @keyframes reveal { from { opacity: 0; transform: translateY(-4px); } }
 .suggestion .detail p { margin: 0 0 6px; }
@@ -305,20 +309,21 @@ nav.tabbar button.on svg { animation: tab-pop 0.4s var(--ease-spring); }
   padding: 12px; display: flex; gap: 12px; align-items: center;
   animation: rest-in 0.4s var(--ease-spring);
 }
-.rest.over { border-color: var(--accent); animation: rest-done 0.5s var(--ease-spring); }
-.rest.leaving { animation: rest-out 0.2s var(--ease-in) forwards; }
+.rest.over { border-color: var(--accent-text); animation: rest-done 0.5s var(--ease-spring); }
+.rest.leaving, .banner.leaving { animation: rest-out 0.2s var(--ease-in) forwards; }
 @keyframes rest-in { from { transform: translateY(calc(100% + 24px)); opacity: 0; } }
 @keyframes rest-out { to { transform: translateY(calc(100% + 24px)); opacity: 0; } }
 @keyframes rest-done { 40% { transform: scale(1.03); } }
 .ring { position: relative; width: 84px; height: 84px; flex: none; }
 .ring svg { transform: rotate(-90deg); display: block; }
 .ring .track { stroke: var(--surface-2); }
-.ring .arc { stroke: var(--accent); transition: stroke-dashoffset 0.25s linear; }
+.ring .arc { stroke: var(--accent-text); transition: stroke-dashoffset 0.25s linear; }
 .ring .clock { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 500; font-variant-numeric: tabular-nums; }
 .rest .next { font-size: 14px; color: var(--muted); }
 .rest .next b { color: var(--text); }
 
-.banner { animation: rest-in 0.4s var(--ease-spring); position: fixed; left: 12px; right: 12px; bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + 10px); max-width: 696px; margin: 0 auto; z-index: 24; background: var(--accent); color: var(--on-accent); border-radius: 12px; padding: 12px 14px; font-weight: 500; cursor: pointer; }
+.banner { animation: rest-in 0.4s var(--ease-spring); position: fixed; left: 12px; right: 12px; width: calc(100% - 24px); bottom: calc(var(--tabbar) + env(safe-area-inset-bottom) + 10px); max-width: 696px; margin: 0 auto; z-index: 24; background: var(--accent); color: var(--on-accent); border-radius: 12px; padding: 12px 14px; font-weight: 500; cursor: pointer; display: flex; align-items: center; gap: 12px; border: 0; text-align: left; }
+.tnum { font-variant-numeric: tabular-nums; }
 
 /* Sheets en dialogen */
 .overlay { position: fixed; inset: 0; z-index: 50; display: flex; align-items: flex-end; justify-content: center; }
@@ -358,7 +363,7 @@ nav.tabbar button.on svg { animation: tab-pop 0.4s var(--ease-spring); }
 .volume-bars .vb { display: grid; grid-template-columns: 100px 1fr 34px; gap: 8px; align-items: center; font-size: 14px; margin: 4px 0; }
 .volume-bars .track { height: 6px; background: var(--surface-2); border-radius: 3px; overflow: hidden; }
 .volume-bars .fill { height: 100%; background: var(--icon); border-radius: 3px; }
-.volume-bars .fill.ok { background: var(--accent); }
+.volume-bars .fill.ok { background: var(--accent-text); }
 
 .chart svg { width: 100%; height: auto; display: block; }
 .empty { text-align: center; padding: 32px 12px; color: var(--muted); }

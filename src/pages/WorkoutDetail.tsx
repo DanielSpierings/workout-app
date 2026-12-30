@@ -2,17 +2,19 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, uid } from '../db';
 import { confirmDialog } from '../components/Confirm';
 import { IconFlame } from '../components/Icons';
+import { NotFound } from '../components/NotFound';
 import { toast } from '../components/Toast';
 import { formatDate, formatDuration, formatNumber, formatTime } from '../lib/format';
 import { e1rm, prsInWorkout, workoutVolume } from '../lib/stats';
-import { repeatWorkout, templateFromWorkout } from '../lib/workouts';
+import { getActiveWorkout, repeatWorkout, templateFromWorkout } from '../lib/workouts';
 import { back, go } from '../router';
 
 export function WorkoutDetail({ id }: { id: string }) {
-  const w = useLiveQuery(() => db.workouts.get(id), [id]);
+  const w = useLiveQuery(async () => (await db.workouts.get(id)) ?? null, [id]);
   const all = useLiveQuery(() => db.workouts.toArray(), []) ?? [];
   const names = useLiveQuery(async () => new Map((await db.exercises.toArray()).map((e) => [e.id, e.name])), []);
-  if (!w) return null;
+  if (w === undefined) return null;
+  if (!w) return <NotFound what="Workout" to="history" />;
   const prs = new Map(prsInWorkout(w, all).map((p) => [p.exerciseId, p.kinds]));
 
   const remove = async () => {
@@ -21,6 +23,7 @@ export function WorkoutDetail({ id }: { id: string }) {
     go('history');
   };
   const again = async () => {
+    if (await getActiveWorkout()) toast('Er is al een workout bezig. Rond die eerst af.');
     await repeatWorkout(w);
     go('workout');
   };
@@ -51,16 +54,16 @@ export function WorkoutDetail({ id }: { id: string }) {
           return (
             <div key={i} className="card">
               <div className="spread">
-                <h3 className="truncate" style={{ color: 'var(--accent)', cursor: 'pointer' }} onClick={() => go(`exercises/${e.exerciseId}`)}>
+                <h3 className="truncate" style={{ color: 'var(--accent-text)', cursor: 'pointer' }} onClick={() => go(`exercises/${e.exerciseId}`)}>
                   {names?.get(e.exerciseId) ?? e.exerciseId}
                 </h3>
-                <span className="row">{prs.get(e.exerciseId)?.map((k) => <span key={k} className="badge good">PR {k}</span>)}</span>
               </div>
               {w.endedAt && (
                 <div className="meta-row">
                   <button className={`rest-chip hard ${e.hard ? 'on' : ''}`} onClick={() => void toggleHard(i)} aria-pressed={!!e.hard}>
                     <IconFlame size={16} /> Voelde zwaar
                   </button>
+                  {prs.get(e.exerciseId)?.map((k) => <span key={k} className="badge good">PR {k}</span>)}
                 </div>
               )}
               {e.notes && <div className="small muted">{e.notes}</div>}

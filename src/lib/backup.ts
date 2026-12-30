@@ -1,7 +1,8 @@
-import { db } from '../db';
-import type { BodyEntry, DayLog, Exercise, Meal, NutritionGoals, Template, Workout } from '../types';
+import { db, withDefaults } from '../db';
+import type { BodyEntry, DayLog, Exercise, Meal, NutritionGoals, Settings, Template, Workout } from '../types';
 import { toCsv } from './csv';
 import { importStrongCsv } from './strongImport';
+import { closeWorkout } from './workouts';
 
 export interface Backup {
   app: 'workout-app';
@@ -15,10 +16,12 @@ export interface Backup {
   days?: DayLog[];
   body?: BodyEntry[];
   goals?: NutritionGoals[];
+  /** Ontbreekt in back-ups van vóór versie 0.3.2. */
+  settings?: Settings;
 }
 
 export async function exportBackup(): Promise<Backup> {
-  const [exercises, workouts, templates, meals, days, body, goals] = await Promise.all([
+  const [exercises, workouts, templates, meals, days, body, goals, settings] = await Promise.all([
     db.exercises.toArray(),
     db.workouts.toArray(),
     db.templates.toArray(),
@@ -26,20 +29,31 @@ export async function exportBackup(): Promise<Backup> {
     db.days.toArray(),
     db.body.toArray(),
     db.goals.toArray(),
+    db.settings.get('settings'),
   ]);
-  return { app: 'workout-app', version: 1, exportedAt: new Date().toISOString(), exercises, workouts, templates, meals, days, body, goals };
+  return { app: 'workout-app', version: 1, exportedAt: new Date().toISOString(), exercises, workouts, templates, meals, days, body, goals, ...(settings ? { settings } : {}) };
 }
 
 export async function restoreBackup(b: Backup): Promise<void> {
   if (b.app !== 'workout-app') throw new Error('Dit is geen back-up van deze app.');
-  await db.transaction('rw', [db.exercises, db.workouts, db.templates, db.meals, db.days, db.body, db.goals], async () => {
+  await db.transaction('rw', [db.exercises, db.workouts, db.templates, db.meals, db.days, db.body, db.goals, db.settings], async () => {
+    const local = await db.workouts.toArray();
+    const active = local.some((w) => !w.endedAt);
+    const known = new Set(local.map((w) => w.id));
     await db.exercises.bulkPut(b.exercises);
-    await db.workouts.bulkPut(b.workouts);
+    // Er kan maar één workout tegelijk open staan. Een open workout uit de back-up vervangt dus
+    // nooit een workout op dit toestel; zijn afgevinkte sets komen in de geschiedenis.
+    await db.workouts.bulkPut(b.workouts.flatMap((w) => {
+      if (w.endedAt || !(active || known.has(w.id))) return [w];
+      const closed = known.has(w.id) ? null : closeWorkout(w, Date.parse(b.exportedAt) || w.startedAt);
+      return closed ? [closed] : [];
+    }));
     await db.templates.bulkPut(b.templates);
     await db.meals.bulkPut(b.meals ?? []);
     await db.days.bulkPut(b.days ?? []);
     await db.body.bulkPut(b.body ?? []);
     await db.goals.bulkPut(b.goals ?? []);
+    if (b.settings) await db.settings.put(withDefaults(b.settings));
   });
 }
 

@@ -1,5 +1,5 @@
 import { db } from '../db';
-import type { BodyEntry, DayLog, LoggedMeal, Meal, NutritionGoals } from '../types';
+import type { BodyEntry, DayLog, LoggedMeal, Meal, MealKind, NutritionGoals } from '../types';
 
 const DAY = 86_400_000;
 const pad = (n: number) => String(n).padStart(2, '0');
@@ -36,10 +36,13 @@ export function dayTotals(log?: DayLog): { protein: number; kcal: number } {
 /** Een paar gram onder je doel maakt niet uit; vanaf 90% telt de dag als gehaald. */
 export const proteinReached = (protein: number, target: number): boolean => protein >= target * 0.9;
 
-/** Vinkt een maaltijd aan of uit. Van het avondeten kan er één tegelijk aan staan. */
+/** Van deze momenten kan er één optie tegelijk aan staan. */
+export const pickOne = (kind: MealKind): boolean => kind === 'breakfast' || kind === 'lunch' || kind === 'dinner';
+
+/** Vinkt een maaltijd aan of uit. */
 export function toggleItem(items: LoggedMeal[], meal: Meal, id: string): LoggedMeal[] {
   if (items.some((i) => i.mealId === meal.id)) return items.filter((i) => i.mealId !== meal.id);
-  const rest = meal.kind === 'dinner' ? items.filter((i) => i.kind !== 'dinner') : items;
+  const rest = pickOne(meal.kind) ? items.filter((i) => i.kind !== meal.kind) : items;
   return [...rest, { id, mealId: meal.id, name: meal.name, protein: meal.protein, kcal: meal.kcal, kind: meal.kind }];
 }
 
@@ -152,13 +155,20 @@ export const validWaist = (n: number | null | undefined): n is number => n != nu
 
 /* ---------- Instellen ---------- */
 
+/** Volgorde waarin de momenten op het scherm staan. */
+export const KIND_ORDER: MealKind[] = ['fixed', 'breakfast', 'lunch', 'snack', 'dinner', 'extra'];
+export const KIND_LABELS: Record<MealKind, string> = {
+  fixed: 'Vaste maaltijden', breakfast: 'Ontbijt', lunch: 'Lunch', snack: 'Tussendoor', dinner: 'Avondeten', extra: 'Extra',
+};
+
 export const STARTER_MEALS: Omit<Meal, 'id'>[] = [
-  { name: 'Ontbijt', protein: 25, kcal: 500, kind: 'fixed', order: 0 },
-  { name: 'Lunch', protein: 30, kcal: 600, kind: 'fixed', order: 1 },
-  { name: 'Tussendoor', protein: 10, kcal: 250, kind: 'fixed', order: 2 },
-  { name: 'Thuis gekookt', protein: 30, kcal: 850, kind: 'dinner', order: 3 },
-  { name: 'Buiten de deur, normaal', protein: 20, kcal: 800, kind: 'dinner', order: 4 },
-  { name: 'Buiten de deur, weinig eiwit', protein: 10, kcal: 700, kind: 'dinner', order: 5 },
+  { name: 'Yoghurt met muesli en fruit', note: '250 g yoghurt, 40 g muesli, 1 banaan', protein: 15, kcal: 400, kind: 'breakfast', order: 0 },
+  { name: 'Boterhammen met beleg', note: '3 sneetjes volkorenbrood met beleg', protein: 20, kcal: 450, kind: 'lunch', order: 1 },
+  { name: '2 stuks fruit', note: 'Bijvoorbeeld een appel en een banaan', protein: 2, kcal: 180, kind: 'snack', order: 2 },
+  { name: 'Thuis gekookt', note: 'Ruime portie met een duidelijke eiwitbron', protein: 30, kcal: 850, kind: 'dinner', order: 3 },
+  { name: 'Buiten de deur, normaal', note: 'Met een eiwitbron erin', protein: 20, kcal: 800, kind: 'dinner', order: 4 },
+  { name: 'Buiten de deur, weinig eiwit', note: 'Vooral pasta, brood of groente', protein: 10, kcal: 700, kind: 'dinner', order: 5 },
+  { name: 'Eiwitshake', note: '1 schep eiwitpoeder (30 g) met water', protein: 22, kcal: 115, kind: 'extra', order: 6 },
 ];
 
 export interface NutritionSetup { goals: NutritionGoals; meals: Omit<Meal, 'id'>[] }
@@ -203,7 +213,8 @@ export function parseSetup(text: string): NutritionSetup {
       name: m.name.trim(),
       protein: num(m.protein, `Eiwit bij ${m.name}`, 0, 300),
       kcal: num(m.kcal, `Kcal bij ${m.name}`, 0, 5000),
-      kind: m.kind === 'dinner' ? ('dinner' as const) : ('fixed' as const),
+      note: typeof m.note === 'string' && m.note.trim() ? m.note.trim() : undefined,
+      kind: KIND_ORDER.includes(m.kind as MealKind) ? (m.kind as MealKind) : ('fixed' as const),
       order,
     };
   });

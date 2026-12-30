@@ -46,6 +46,15 @@ describe('afvinken', () => {
     expect(items.map((i) => i.mealId)).toEqual(['ontbijt', 'buiten']);
   });
 
+  it('kiest één ontbijt en één lunch, maar laat tussendoortjes los', () => {
+    let items = toggleItem([], meal('a', 'breakfast'), '1');
+    items = toggleItem(items, meal('b', 'breakfast'), '2');
+    items = toggleItem(items, meal('c', 'lunch'), '3');
+    items = toggleItem(items, meal('d', 'snack'), '4');
+    items = toggleItem(items, meal('e', 'snack'), '5');
+    expect(items.map((i) => i.mealId)).toEqual(['b', 'c', 'd', 'e']);
+  });
+
   it('raakt niets kwijt bij snel achter elkaar tikken en ruimt een lege dag op', async () => {
     await Promise.all(['a', 'b', 'c'].map((id) => updateDay('2030-01-01', (l) => toggleItem(l, meal(id), id))));
     expect((await db.days.get('2030-01-01'))?.items).toHaveLength(3);
@@ -111,6 +120,14 @@ describe('instellingen plakken', () => {
     const s = parseSetup(`\n${setupText.replace(/"/g, '”')} `);
     expect(s.goals.protein).toBe(120);
     expect(s.meals.map((m) => [m.name, m.kind, m.order])).toEqual([['Ontbijt', 'fixed', 0], ['Thuis', 'dinner', 1]]);
+  });
+
+  it('leest moment en ingrediënten, en valt terug op een vaste maaltijd', () => {
+    const s = parseSetup(JSON.stringify({ voeding_version: 1, goals: { protein: 120 }, meals: [
+      { name: 'Shake', note: ' 1 schep ', protein: 22, kcal: 115, kind: 'extra' },
+      { name: 'Raar', note: '', protein: 1, kcal: 1, kind: 'brunch' },
+    ] }));
+    expect(s.meals.map((m) => [m.kind, m.note])).toEqual([['extra', '1 schep'], ['fixed', undefined]]);
   });
 
   it('weigert onzin met een duidelijke melding', () => {

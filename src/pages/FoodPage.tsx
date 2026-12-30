@@ -8,7 +8,7 @@ import { NumInput } from '../components/NumInput';
 import { Sheet } from '../components/Sheet';
 import { toast } from '../components/Toast';
 import { formatNumber } from '../lib/format';
-import { dayKey, dayTotals, lastDays, proteinReached, saveBody, toggleItem, updateDay, validWeight, weights, weightTrend } from '../lib/nutrition';
+import { dayKey, dayTotals, KIND_LABELS, KIND_ORDER, lastDays, pickOne, proteinReached, saveBody, toggleItem, updateDay, validWeight, weights, weightTrend } from '../lib/nutrition';
 import { go } from '../router';
 
 const weekday = new Intl.DateTimeFormat('nl-NL', { weekday: 'short' });
@@ -65,8 +65,7 @@ export function FoodPage() {
   const eaten = new Set(items.map((i) => i.mealId));
   // Afgevinkte maaltijden die intussen uit de instellingen zijn gehaald, blijven zichtbaar.
   const loose = items.filter((i) => !i.mealId || !meals.some((m) => m.id === i.mealId));
-  const fixed = meals.filter((m) => m.kind === 'fixed');
-  const dinners = meals.filter((m) => m.kind === 'dinner');
+  const quick = meals.filter((m) => m.kind === 'extra');
 
   const toggle = (m: Meal) => updateDay(date, (list) => toggleItem(list, m, uid()));
   const removeItem = async (item: LoggedMeal) => {
@@ -74,11 +73,19 @@ export function FoodPage() {
     toast(`${item.name} verwijderd.`, { label: 'Ongedaan maken', onClick: () => void updateDay(date, (list) => [...list, item]) });
   };
 
+  // Een extra krijgt geen mealId: zo kan dezelfde shake twee keer op een dag.
+  const addQuick = async (m: Meal) => {
+    const id = uid();
+    await updateDay(date, (list) => [...list, { id, name: m.name, protein: m.protein, kcal: m.kcal, kind: 'extra' }]);
+    toast(`${m.name} toegevoegd.`, { label: 'Ongedaan maken', onClick: () => void updateDay(date, (list) => list.filter((i) => i.id !== id)) });
+  };
+
   const row = (m: Meal) => (
     <button key={m.id} className="meal" role="checkbox" aria-checked={eaten.has(m.id)} onClick={() => void toggle(m)}>
       <span className="grow">
         <span className="meal-name">{m.name}</span>
-        <span className="small muted">{formatNumber(m.protein, 0)} g eiwit · {formatNumber(m.kcal, 0)} kcal</span>
+        {m.note && <span className="small muted">{m.note}</span>}
+        <span className="small">{formatNumber(m.protein, 0)} g eiwit · {formatNumber(m.kcal, 0)} kcal</span>
       </span>
       <span className={`check ${eaten.has(m.id) ? 'on' : ''}`}><IconCheck /></span>
     </button>
@@ -115,14 +122,35 @@ export function FoodPage() {
           <span className="muted">{reached ? 'Eiwitdoel gehaald' : `Nog ${left} g te gaan`}</span>
           <span className="muted">± {formatNumber(total.kcal, 0)}{goals.kcal ? ` van ${formatNumber(goals.kcal, 0)}` : ''} kcal</span>
         </div>
+        {quick.map((m) => {
+          const n = items.filter((i) => !i.mealId && i.name === m.name).length;
+          return (
+            <button key={m.id} className="quick" onClick={() => void addQuick(m)}>
+              <IconPlus size={20} />
+              <span className="grow">
+                <span className="meal-name">{m.name}{n > 0 && <span className="badge soft" style={{ marginLeft: 8 }}>{n}×</span>}</span>
+                {m.note && <span className="small muted">{m.note}</span>}
+              </span>
+              <span className="small">+{formatNumber(m.protein, 0)} g</span>
+            </button>
+          );
+        })}
       </div>
 
-      {fixed.length > 0 && <><h2>Vaste maaltijden</h2><div className="card meals">{fixed.map(row)}</div></>}
-      {dinners.length > 0 && <><h2>Avondeten</h2><div className="card meals">{dinners.map(row)}</div></>}
+      {KIND_ORDER.filter((k) => k !== 'extra').map((k) => {
+        const list = meals.filter((m) => m.kind === k);
+        if (!list.length) return null;
+        return (
+          <section key={k}>
+            <h2>{KIND_LABELS[k]} {pickOne(k) && list.length > 1 && <span className="muted small">kies er één</span>}</h2>
+            <div className="card meals">{list.map(row)}</div>
+          </section>
+        );
+      })}
 
       {loose.length > 0 && (
         <>
-          <h2>Extra</h2>
+          <h2>Toegevoegd</h2>
           <div className="card meals">
             {loose.map((i) => (
               <div key={i.id} className="meal">

@@ -119,6 +119,10 @@ export interface Settings {
   sound: boolean;
   soundKind: SoundKind;
   theme: Theme;
+  /** Scherm aan houden tijdens een workout. */
+  keepAwake: boolean;
+  /** Wanneer je voor het laatst een back-up maakte. */
+  lastBackupAt?: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -130,6 +134,7 @@ export const DEFAULT_SETTINGS: Settings = {
   sound: true,
   soundKind: 'bell',
   theme: 'auto',
+  keepAwake: true,
 };
 
 /**

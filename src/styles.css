@@ -424,3 +424,10 @@ button.meal:active .check { transform: scale(0.88); }
 .quick svg { color: var(--accent-text); flex: none; }
 .quick .grow > span { display: block; }
 .quick .meal-name { line-height: 1.35; }
+
+/* Volgende workout, compacte kaarten en een workout achteraf bewerken */
+.next-name { font-size: 24px; font-weight: 300; letter-spacing: -0.02em; line-height: 1.25; }
+.card.compact { padding: 10px 12px; }
+h2.spread .btn { font-weight: 400; }
+.edit-set { border-bottom: 1px solid var(--border); }
+.edit-value { flex: 1; min-width: 0; display: flex; justify-content: space-between; gap: 12px; min-height: 48px; align-items: center; background: none; border: 0; padding: 0; text-align: left; cursor: pointer; }

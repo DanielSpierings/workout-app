@@ -212,6 +212,55 @@ export async function finishWorkout(w: Workout): Promise<Workout | null> {
   return done;
 }
 
+/** Controleert een achteraf gewijzigde workout; lege oefeningen vallen weg. */
+export function correctWorkout(w: Workout, byId: Map<string, Exercise>, now = Date.now()): { workout: Workout } | { error: string } {
+  const exercises = w.exercises.filter((e) => e.sets.length);
+  if (!exercises.length) return { error: 'Er zijn geen sets over. Verwijder dan de hele workout.' };
+  const noWeight = (e: WorkoutExercise) => !['bodyweight', 'other'].includes(byId.get(e.exerciseId)?.equipment ?? '');
+  for (const e of exercises) {
+    if (e.sets.some((s) => !((s.reps ?? 0) > 0) || (s.weight == null && noWeight(e)))) {
+      return { error: `Vul bij ${byId.get(e.exerciseId)?.name ?? 'elke oefening'} overal gewicht en herhalingen in, of verwijder de set.` };
+    }
+  }
+  if (w.startedAt > now) return { error: 'De begintijd ligt in de toekomst.' };
+  if (!w.endedAt || w.endedAt <= w.startedAt) return { error: 'Vul een duur in van minstens 1 minuut.' };
+  return {
+    workout: {
+      ...w,
+      name: w.name.trim() || 'Workout',
+      notes: w.notes?.trim() || undefined,
+      exercises: exercises.map((e) => ({ ...e, sets: e.sets.map((s) => ({ ...s, weight: s.weight ?? 0 })) })),
+    },
+  };
+}
+
+const byName = (a: Template, b: Template) => a.name.localeCompare(b.name, 'nl', { numeric: true });
+
+/** Templates van een programma op volgorde van naam (Full Body #1, #2, #3). */
+export const inOrder = (list: Template[]): Template[] => [...list].sort(byName);
+
+const ROTATION_MS = 28 * 86_400_000;
+
+/**
+ * De template die aan de beurt is. In een programma is dat de volgende na de laatste die je deed;
+ * bij losse templates degene die je het langst geleden deed, uit wat je de laatste vier weken gebruikte.
+ */
+export function nextTemplate(templates: Template[], workouts: Workout[], now = Date.now()): Template | undefined {
+  const byId = new Map(templates.map((t) => [t.id, t]));
+  const done = workouts.filter((w) => w.endedAt && w.templateId && byId.has(w.templateId)).sort((a, b) => b.startedAt - a.startedAt);
+  if (!done.length) {
+    const program = inOrder(templates).find((t) => t.program)?.program;
+    return inOrder(program ? templates.filter((t) => t.program === program) : templates)[0];
+  }
+  const last = byId.get(done[0].templateId!)!;
+  if (last.program) {
+    const list = inOrder(templates.filter((t) => t.program === last.program));
+    return list[(list.findIndex((t) => t.id === last.id) + 1) % list.length];
+  }
+  const recent = [...new Set(done.filter((w) => now - w.startedAt < ROTATION_MS && !byId.get(w.templateId!)!.program).map((w) => w.templateId!))];
+  return byId.get(recent.at(-1) ?? last.id);
+}
+
 /** Maakt een nieuwe template van een workout, met de planning die de oefeningen al hadden. */
 export function templateFromWorkout(w: Workout, id = uid()): Template {
   return {

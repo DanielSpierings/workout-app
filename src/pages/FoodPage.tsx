@@ -28,6 +28,8 @@ export function FoodPage() {
   const body = useLiveQuery(() => db.body.toArray(), []);
   const [setup, setSetup] = useState(false);
   const [extra, setExtra] = useState(false);
+  // Een moment waarvoor je al koos, toont alleen je keuze, tot je op Wijzig tikt.
+  const [expanded, setExpanded] = useState<string | null>(null);
 
   if (goals === undefined || !meals || !logs || !body) return null;
 
@@ -56,7 +58,9 @@ export function FoodPage() {
   const loose = items.filter((i) => !i.mealId || !meals.some((m) => m.id === i.mealId));
   const quick = meals.filter((m) => m.kind === 'extra');
 
-  const toggle = (m: Meal) => updateDay(date, (list) => toggleItem(list, m, uid()));
+  const toggle = (m: Meal) => { setExpanded(null); return updateDay(date, (list) => toggleItem(list, m, uid())); };
+  const entry = body.find((b) => b.date === date)?.weight;
+  const weighNow = date === today && entry == null;
   const removeItem = async (item: LoggedMeal) => {
     await updateDay(date, (list) => list.filter((i) => i.id !== item.id));
     toast(`${item.name} verwijderd.`, { label: 'Ongedaan maken', onClick: () => void updateDay(date, (list) => [...list, item]) });
@@ -101,6 +105,8 @@ export function FoodPage() {
         })}
       </div>
 
+      {weighNow && <div className="card compact" style={{ marginBottom: 8 }}><WeightForm key={date} date={date} label="Gewicht vandaag (kg)" /></div>}
+
       <div className="card">
         <div className="small muted" style={{ textTransform: 'capitalize' }}>{date === today ? 'Vandaag' : longDay.format(toDate(date))}</div>
         <div className="protein"><b>{formatNumber(total.protein, 0)}</b> <span className="muted">van {formatNumber(goals.protein, 0)} g eiwit</span></div>
@@ -129,10 +135,16 @@ export function FoodPage() {
       {KIND_ORDER.filter((k) => k !== 'extra').map((k) => {
         const list = meals.filter((m) => m.kind === k);
         if (!list.length) return null;
+        const choice = pickOne(k) && list.length > 1;
+        const chosen = choice ? list.filter((m) => eaten.has(m.id)) : [];
+        const closed = chosen.length > 0 && expanded !== `${date}/${k}`;
         return (
           <section key={k}>
-            <h2>{KIND_LABELS[k]} {pickOne(k) && list.length > 1 && <span className="muted small">kies er één</span>}</h2>
-            <div className="card meals">{list.map(row)}</div>
+            <h2 className="spread">
+              <span>{KIND_LABELS[k]} {choice && !closed && <span className="muted small">kies er één</span>}</span>
+              {closed && <button className="btn ghost small" aria-label={`${KIND_LABELS[k]} wijzigen`} onClick={() => setExpanded(`${date}/${k}`)}>Wijzig</button>}
+            </h2>
+            <div className="card meals">{(closed ? chosen : list).map(row)}</div>
           </section>
         );
       })}
@@ -156,7 +168,7 @@ export function FoodPage() {
       <button className="btn block" style={{ marginTop: 8 }} onClick={() => setExtra(true)}><IconPlus size={18} /> Iets anders gegeten</button>
 
       <h2>Gewicht</h2>
-      <WeightCard key={date} date={date} isToday={date === today} entry={body.find((b) => b.date === date)?.weight} trend={weightTrend(weights(body)).at(-1)?.weight} />
+      <WeightCard key={date} date={date} isToday={date === today} entry={entry} trend={weightTrend(weights(body)).at(-1)?.weight} />
 
       {setup && <FoodSetup goals={goals} meals={meals} onClose={() => setSetup(false)} />}
       {extra && <ExtraSheet onClose={() => setExtra(false)} onAdd={(i) => updateDay(date, (list) => [...list, i])} />}
@@ -164,24 +176,34 @@ export function FoodPage() {
   );
 }
 
-function WeightCard({ date, isToday, entry, trend }: { date: string; isToday: boolean; entry?: number; trend?: number }) {
-  const [value, setValue] = useState<number | null>(null);
+function WeightForm({ date, label, initial = null, onSaved }: { date: string; label: string; initial?: number | null; onSaved?: () => void }) {
+  const [value, setValue] = useState<number | null>(initial);
   const save = async () => {
     if (!validWeight(value)) return toast('Vul een gewicht in tussen 30 en 300 kg.');
     await saveBody(date, { weight: value });
     toast('Gewicht bewaard.');
+    onSaved?.();
   };
   return (
-    <div className="card">
-      {entry == null ? (
-        <form className="row" onSubmit={(e) => { e.preventDefault(); void save(); }}>
-          <NumInput className="field" aria-label="Gewicht in kg" placeholder={isToday ? 'Gewicht vandaag (kg)' : 'Gewicht (kg)'} value={value} onChange={setValue} />
-          <button className="btn primary" type="submit" disabled={value == null}>Bewaar</button>
-        </form>
-      ) : (
-        <div className="spread"><span>{isToday ? 'Vandaag' : toDate(date).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' })}</span><b>{formatNumber(entry)} kg</b></div>
+    <form className="row" onSubmit={(e) => { e.preventDefault(); void save(); }}>
+      <NumInput className="field" aria-label="Gewicht in kg" placeholder={label} value={value} onChange={setValue} />
+      <button className="btn primary" type="submit" disabled={value == null}>Bewaar</button>
+    </form>
+  );
+}
+
+/** Onderaan de pagina: de meting van de gekozen dag en de trend. Vandaag invullen gebeurt bovenaan. */
+function WeightCard({ date, isToday, entry, trend }: { date: string; isToday: boolean; entry?: number; trend?: number }) {
+  const [editing, setEditing] = useState(false);
+  const day = isToday ? 'Vandaag' : toDate(date).toLocaleDateString('nl-NL', { day: 'numeric', month: 'long' });
+  return (
+    <div className="card compact">
+      {editing || (entry == null && !isToday) ? (
+        <WeightForm date={date} label={`Gewicht ${day} (kg)`} initial={entry} onSaved={() => setEditing(false)} />
+      ) : entry != null && (
+        <div className="spread"><span>{day}</span><span className="row"><b>{formatNumber(entry)} kg</b><button className="btn ghost small" aria-label="Gewicht wijzigen" onClick={() => setEditing(true)}>Wijzig</button></span></div>
       )}
-      <button className="btn ghost block small" style={{ marginTop: 8 }} onClick={() => go('food/weight')}>
+      <button className="btn ghost block small" onClick={() => go('food/weight')}>
         {trend != null ? `Trend ${formatNumber(trend)} kg · bekijk verloop` : 'Verloop en taille'} ›
       </button>
     </div>

@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import type { Exercise, Template, Workout, WorkoutSet } from '../types';
-import { addedExercises, buildExercise, closeWorkout, templateFromWorkout } from './workouts';
+import { addedExercises, buildExercise, closeWorkout, correctWorkout, nextTemplate, templateFromWorkout } from './workouts';
 
 const set = (done = true): WorkoutSet => ({ weight: 50, reps: 8, type: 'normal', done });
 
@@ -111,5 +111,56 @@ describe('afronden', () => {
 
   it('geeft null zonder afgevinkte sets', () => {
     expect(closeWorkout(w([set(false)]))).toBeNull();
+  });
+});
+
+describe('template die aan de beurt is', () => {
+  const day = 86_400_000;
+  const now = 100 * day;
+  const t = (id: string, name: string, program?: string): Template => ({ id, name, program, updatedAt: 0, exercises: [] });
+  const did = (templateId: string | undefined, daysAgo: number): Workout => ({ id: `${templateId}-${daysAgo}`, name: '', templateId, startedAt: now - daysAgo * day, endedAt: now - daysAgo * day + 1, exercises: [] });
+  const split = [t('c', 'Full Body #10', 'P'), t('a', 'Full Body #1', 'P'), t('b', 'Full Body #2', 'P'), t('x', 'Armen')];
+  const next = (list: Template[], w: Workout[]) => nextTemplate(list, w, now)?.id;
+
+  it('volgt de volgorde van het programma en begint daarna opnieuw', () => {
+    expect(next(split, [])).toBe('a');
+    expect(next(split, [did('a', 2), did('c', 4)])).toBe('b');
+    expect(next(split, [did('b', 2)])).toBe('c');
+    expect(next(split, [did('c', 2)])).toBe('a');
+  });
+
+  it('negeert vrije workouts en verwijderde templates', () => {
+    expect(next(split, [did(undefined, 1), did('weg', 1), did('a', 3)])).toBe('b');
+  });
+
+  it('kiest bij losse templates degene die je het langst niet deed', () => {
+    const loose = [t('p', 'Push'), t('q', 'Pull'), t('r', 'Benen'), t('oud', 'Oud')];
+    expect(next(loose, [did('p', 1), did('q', 3), did('r', 5), did('oud', 60)])).toBe('r');
+    expect(next(loose, [did('oud', 60)])).toBe('oud');
+    expect(next([], [])).toBeUndefined();
+  });
+});
+
+describe('workout achteraf corrigeren', () => {
+  const bench: Exercise = { id: 'x', name: 'Bench', muscle: 'chest', equipment: 'barbell', lowerBody: false, repMin: 8, repMax: 12 };
+  const byId = new Map([['x', bench], ['pu', { ...bench, id: 'pu', name: 'Pull Up', equipment: 'bodyweight' as const }]]);
+  const w = (sets: Partial<WorkoutSet>[], extra: Partial<Workout> = {}): Workout => ({
+    id: 'w', name: ' A ', startedAt: 1000, endedAt: 61_000, exercises: [{ exerciseId: 'x', sets: sets.map((s) => ({ ...set(), ...s })) }, { exerciseId: 'pu', sets: [] }], ...extra,
+  });
+  const error = (x: Workout) => (correctWorkout(x, byId, 1e6) as { error?: string }).error;
+
+  it('laat lege oefeningen weg en ruimt de naam op', () => {
+    const r = correctWorkout(w([{}]), byId, 1e6) as { workout: Workout };
+    expect(r.workout.name).toBe('A');
+    expect(r.workout.exercises.map((e) => e.exerciseId)).toEqual(['x']);
+  });
+
+  it('weigert onvolledige sets, een lege workout en onmogelijke tijden', () => {
+    expect(error(w([{ reps: 0 }]))).toMatch(/Bench/);
+    expect(error(w([{ weight: null }]))).toMatch(/Bench/);
+    expect(error(w([]))).toMatch(/geen sets/);
+    expect(error(w([{}], { startedAt: 2e6, endedAt: 3e6 }))).toMatch(/toekomst/);
+    expect(error(w([{}], { endedAt: 1000 }))).toMatch(/duur/);
+    expect(error(w([{}], { exercises: [{ exerciseId: 'pu', sets: [{ ...set(), weight: null }] }] }))).toBeUndefined();
   });
 });

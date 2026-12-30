@@ -4,7 +4,7 @@ import type { Settings, SoundKind, Theme } from '../types';
 import { confirmDialog } from '../components/Confirm';
 import { ProgramImport } from '../components/ProgramImport';
 import { toast } from '../components/Toast';
-import { download, exportBackup, exportCsv, importStrong, restoreBackup, type Backup } from '../lib/backup';
+import { daysSinceBackup, download, exportCsv, importStrong, restoreBackup, saveBackup, type Backup } from '../lib/backup';
 import { analyzeProgram, type ProgramAnalysis } from '../lib/programImport';
 import { BUILT_IN_PROGRAMS } from '../data/programs';
 import { REFERENCES } from '../lib/progression';
@@ -69,6 +69,7 @@ export function SettingsPage({ settings }: { settings: Settings }) {
   };
 
   const stamp = dayKey();
+  const backupDays = daysSinceBackup(settings.lastBackupAt);
 
   return (
     <>
@@ -89,6 +90,10 @@ export function SettingsPage({ settings }: { settings: Settings }) {
           <span>Geluid aan het einde van de rust</span>
           <input type="checkbox" checked={settings.sound} onChange={(e) => set({ sound: e.target.checked })} />
         </div>
+        <div className="spread">
+          <span>Scherm aan tijdens een workout</span>
+          <input type="checkbox" checked={settings.keepAwake} onChange={(e) => set({ keepAwake: e.target.checked })} />
+        </div>
         {settings.sound && (
           <div>
             <label className="lbl">Geluid (tik om te beluisteren)</label>
@@ -99,7 +104,7 @@ export function SettingsPage({ settings }: { settings: Settings }) {
                 </button>
               ))}
             </div>
-            <p className="small muted" style={{ marginBottom: 0 }}>Je muziek gaat tijdens het geluid even zachter. Met het scherm vergrendeld of de app op de achtergrond speelt iOS geen geluid af.</p>
+            <p className="small muted" style={{ marginBottom: 0 }}>Je muziek gaat tijdens het geluid even zachter. Met het scherm vergrendeld of de app op de achtergrond speelt iOS geen geluid af; daarom blijft het scherm tijdens een workout standaard aan.</p>
           </div>
         )}
       </div>
@@ -150,11 +155,23 @@ export function SettingsPage({ settings }: { settings: Settings }) {
       <h2>Gegevens</h2>
       <div className="card stack">
         <div>
+          <b>Back-up</b>
+          <p className="small muted" style={{ margin: '4px 0 8px' }}>
+            {backupDays == null ? 'Nog geen back-up bekend.' : `Laatste back-up: ${backupDays === 0 ? 'vandaag' : backupDays === 1 ? 'gisteren' : `${backupDays} dagen geleden`}.`}{' '}
+            Bewaar hem buiten de app, bijvoorbeeld via het deelmenu in iCloud.
+          </p>
+          <div className="row">
+            <button className="btn primary grow" onClick={async () => { if (await saveBackup()) toast('Back-up gemaakt.'); }}>Back-up maken</button>
+            <button className="btn grow" onClick={() => backupInput.current?.click()}>Terugzetten</button>
+            <input ref={backupInput} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void onBackup(f); }} />
+          </div>
+        </div>
+        <div>
           <b>Importeren uit Strong</b>
           <p className="small muted" style={{ margin: '4px 0 8px' }}>
             In Strong: Profiel → tandwiel → <i>Export Strong Data</i>. Bewaar het CSV-bestand in Bestanden en kies het hier. Opnieuw importeren is veilig: dubbele workouts worden overgeslagen.
           </p>
-          <button className="btn primary block" disabled={busy} onClick={() => strongInput.current?.click()}>{busy ? 'Bezig…' : 'Strong CSV kiezen'}</button>
+          <button className="btn block" disabled={busy} onClick={() => strongInput.current?.click()}>{busy ? 'Bezig…' : 'Strong CSV kiezen'}</button>
           <input ref={strongInput} type="file" accept=".csv,text/csv,text/comma-separated-values" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void onStrong(f); }} />
         </div>
         <div>
@@ -172,11 +189,6 @@ export function SettingsPage({ settings }: { settings: Settings }) {
           </p>
           <button className="btn block" onClick={() => programInput.current?.click()}>Programma (JSON) kiezen</button>
           <input ref={programInput} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void onProgram(f); }} />
-        </div>
-        <div className="row">
-          <button className="btn grow" onClick={async () => download(`workout-backup-${stamp}.json`, JSON.stringify(await exportBackup()), 'application/json')}>Back-up maken</button>
-          <button className="btn grow" onClick={() => backupInput.current?.click()}>Back-up terugzetten</button>
-          <input ref={backupInput} type="file" accept=".json,application/json" hidden onChange={(e) => { const f = e.target.files?.[0]; e.target.value = ''; if (f) void onBackup(f); }} />
         </div>
         <button className="btn block" onClick={async () => download(`workouts-${stamp}.csv`, await exportCsv(), 'text/csv')}>Exporteren als CSV</button>
         <p className="small muted" style={{ margin: 0 }}>

@@ -15,7 +15,7 @@ export function SetEditor({ exercise, label, set, previous, onChange, onToggleDo
   previous?: WorkoutSet;
   onChange: (patch: Partial<WorkoutSet>) => void;
   /** Geeft false als er eerst nog iets ingevuld moet worden; het venster blijft dan open. */
-  onToggleDone: () => boolean;
+  onToggleDone?: () => boolean;
   onClose: () => void;
 }) {
   const step = exercise ? exercise.increment ?? DEFAULT_INCREMENT[exercise.equipment] : 2.5;
@@ -47,10 +47,10 @@ export function SetEditor({ exercise, label, set, previous, onChange, onToggleDo
         ))}
       </div>
       <div className="row" style={{ marginTop: 20 }}>
-        <button className="btn grow" onClick={onClose}>Klaar</button>
-        <button className={`btn grow ${set.done ? '' : 'good'}`} onClick={() => { if (onToggleDone()) onClose(); }}>
+        <button className={`btn grow ${onToggleDone ? '' : 'primary'}`} onClick={onClose}>Klaar</button>
+        {onToggleDone && <button className={`btn grow ${set.done ? '' : 'good'}`} onClick={() => { if (onToggleDone()) onClose(); }}>
           {set.done ? 'Afvinken ongedaan maken' : 'Set afvinken'}
-        </button>
+        </button>}
       </div>
     </Sheet>
   );

@@ -1,6 +1,7 @@
 import { db, withDefaults } from '../db';
 import type { BodyEntry, DayLog, Exercise, Meal, NutritionGoals, Settings, Template, Workout } from '../types';
 import { toCsv } from './csv';
+import { dayKey, dayNumber } from './nutrition';
 import { importStrongCsv } from './strongImport';
 import { closeWorkout } from './workouts';
 
@@ -53,8 +54,37 @@ export async function restoreBackup(b: Backup): Promise<void> {
     await db.days.bulkPut(b.days ?? []);
     await db.body.bulkPut(b.body ?? []);
     await db.goals.bulkPut(b.goals ?? []);
-    if (b.settings) await db.settings.put(withDefaults(b.settings));
+    const settings = b.settings ?? (await db.settings.get('settings'));
+    await db.settings.put(withDefaults({ ...settings, lastBackupAt: Date.parse(b.exportedAt) || settings?.lastBackupAt }));
   });
+}
+
+export const BACKUP_DAYS = 14;
+
+/** Hele dagen sinds de laatste back-up, of null als er nog geen bekend is. */
+export const daysSinceBackup = (last: number | undefined, now = Date.now()): number | null =>
+  last == null ? null : Math.max(0, dayNumber(dayKey(new Date(now))) - dayNumber(dayKey(new Date(last))));
+
+/**
+ * Maakt een back-up via het deelmenu (iCloud, Bestanden, AirDrop); kan dat niet, dan als download.
+ * Geeft false als je het deelmenu sluit zonder te bewaren.
+ */
+export async function saveBackup(): Promise<boolean> {
+  const name = `workout-backup-${dayKey()}.json`;
+  const json = JSON.stringify(await exportBackup());
+  const file = new File([json], name, { type: 'application/json' });
+  let shared = false;
+  if (navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file] });
+      shared = true;
+    } catch (e) {
+      if ((e as Error).name === 'AbortError') return false;
+    }
+  }
+  if (!shared) download(name, json, 'application/json');
+  await db.settings.put(withDefaults({ ...(await db.settings.get('settings')), lastBackupAt: Date.now() }));
+  return true;
 }
 
 /** Importeert een Strong-export; workouts die al bestaan (zelfde start en naam) worden overgeslagen. */

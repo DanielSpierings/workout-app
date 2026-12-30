@@ -14,6 +14,8 @@ import { TemplateEditor } from './pages/TemplateEditor';
 import { WeightPage } from './pages/WeightPage';
 import { WorkoutDetail } from './pages/WorkoutDetail';
 import { WorkoutPage } from './pages/WorkoutPage';
+import { useRest } from './lib/rest';
+import { useWakeLock } from './lib/useWakeLock';
 import { useRoute } from './router';
 
 export function App() {
@@ -29,6 +31,8 @@ export function App() {
     document.querySelectorAll('meta[name="theme-color"]').forEach((m) => m.setAttribute('content', dark ? '#1b1a16' : '#faf8f5'));
   }, [settings.theme]);
   const active = useLiveQuery(async () => (await db.workouts.filter((w) => !w.endedAt).first()) ?? null, []);
+  const rest = useRest();
+  useWakeLock(settings.keepAwake && !!active && (section === 'workout' || !!rest));
 
   let page;
   let tab = section;

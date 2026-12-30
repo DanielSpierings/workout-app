@@ -1,9 +1,12 @@
 import { useLiveQuery } from 'dexie-react-hooks';
+import { useState } from 'react';
 import { db, uid } from '../db';
 import { confirmDialog } from '../components/Confirm';
 import { IconFlame } from '../components/Icons';
 import { NotFound } from '../components/NotFound';
 import { toast } from '../components/Toast';
+import { WorkoutEditor } from '../components/WorkoutEditor';
+import { hasDraft } from '../lib/useDraft';
 import { formatDate, formatDuration, formatNumber, formatTime } from '../lib/format';
 import { e1rm, prsInWorkout, workoutVolume } from '../lib/stats';
 import { getActiveWorkout, repeatWorkout, templateFromWorkout } from '../lib/workouts';
@@ -12,9 +15,11 @@ import { back, go } from '../router';
 export function WorkoutDetail({ id }: { id: string }) {
   const w = useLiveQuery(async () => (await db.workouts.get(id)) ?? null, [id]);
   const all = useLiveQuery(() => db.workouts.toArray(), []) ?? [];
-  const names = useLiveQuery(async () => new Map((await db.exercises.toArray()).map((e) => [e.id, e.name])), []);
-  if (w === undefined) return null;
+  const byId = useLiveQuery(async () => new Map((await db.exercises.toArray()).map((e) => [e.id, e])), []);
+  const [editing, setEditing] = useState(() => hasDraft(`history/${id}`));
+  if (w === undefined || !byId) return null;
   if (!w) return <NotFound what="Workout" to="history" />;
+  if (editing && w.endedAt) return <WorkoutEditor workout={w} byId={byId} onClose={() => { setEditing(false); window.scrollTo(0, 0); }} />;
   const prs = new Map(prsInWorkout(w, all).map((p) => [p.exerciseId, p.kinds]));
 
   const remove = async () => {
@@ -41,6 +46,8 @@ export function WorkoutDetail({ id }: { id: string }) {
     <>
       <header className="page">
         <button className="btn ghost" onClick={() => back('history')}>‹ Terug</button>
+        <div className="grow" />
+        {w.endedAt && <button className="btn ghost" onClick={() => { setEditing(true); window.scrollTo(0, 0); }}>Bewerk</button>}
       </header>
       <h1 style={{ margin: '0 0 4px' }}>{w.name}</h1>
       <div className="muted small">
@@ -55,7 +62,7 @@ export function WorkoutDetail({ id }: { id: string }) {
             <div key={i} className="card">
               <div className="spread">
                 <h3 className="truncate" style={{ color: 'var(--accent-text)', cursor: 'pointer' }} onClick={() => go(`exercises/${e.exerciseId}`)}>
-                  {names?.get(e.exerciseId) ?? e.exerciseId}
+                  {byId.get(e.exerciseId)?.name ?? e.exerciseId}
                 </h3>
               </div>
               {w.endedAt && (

@@ -2,7 +2,7 @@ import 'fake-indexeddb/auto';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { db, getSettings } from '../db';
 import type { Workout, WorkoutSet } from '../types';
-import { exportBackup, restoreBackup, type Backup } from './backup';
+import { daysSinceBackup, exportBackup, restoreBackup, type Backup } from './backup';
 
 const set = (done: boolean, doneAt?: number): WorkoutSet => ({ weight: 50, reps: 8, type: 'normal', done, doneAt });
 const workout = (id: string, extra: Partial<Workout> = {}): Workout => ({ id, name: id, startedAt: 1000, exercises: [{ exerciseId: 'x', sets: [set(true), set(false)] }], ...extra });
@@ -48,5 +48,18 @@ describe('back-up', () => {
     await db.workouts.clear();
     await restoreBackup(b);
     expect(await open()).toEqual(['w']);
+  });
+
+  it('onthoudt na terugzetten de datum van die back-up', async () => {
+    const b = await copy();
+    await restoreBackup({ ...b, exportedAt: '2030-01-05T12:00:00.000Z' });
+    expect((await getSettings()).lastBackupAt).toBe(Date.parse('2030-01-05T12:00:00.000Z'));
+  });
+
+  it('telt kalenderdagen sinds de laatste back-up', () => {
+    const at = (d: number, h: number) => new Date(2030, 0, d, h).getTime();
+    expect(daysSinceBackup(undefined)).toBeNull();
+    expect(daysSinceBackup(at(1, 23), at(2, 1))).toBe(1);
+    expect(daysSinceBackup(at(1, 1), at(15, 1))).toBe(14);
   });
 });

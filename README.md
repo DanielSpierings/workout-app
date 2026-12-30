@@ -11,9 +11,11 @@ Een offline webapp (PWA) voor krachttraining, als alternatief voor Strong. Gemaa
 - **Templates**: routines met aantal sets en eventueel een eigen herhalingsbereik en doel-RPE per oefening (vroege sets en laatste set, als waarde of bereik). Bij elke oefening staat dat in één regel, bv. `3 × 8–10 · RPE 7–8 → 9`. Je kunt ook een afgeronde workout opslaan als template, of hem herhalen.
 - **Progressive overload**: bij het starten van een workout vult de app per oefening een voorstel in voor gewicht en herhalingen, met uitleg waarom (zie hieronder).
 - **Geschiedenis en statistieken**: records (zwaarste gewicht, geschatte 1RM, volume), grafieken per oefening, PR's per workout en werksets per spiergroep per week.
+- **Voeding**: je vaste maaltijden staan klaar en vink je met één tik af; het eiwit van de dag telt op. Voor het avondeten kies je één van je standaardopties, en iets anders voeg je los toe. Zie [Voeding en gewicht](#voeding-en-gewicht).
+- **Gewicht en taille**: een trendlijn dempt de dagelijkse schommelingen en staat naast de lijn naar je doel.
 - **Programma-import**: een trainingsprogramma als JSON-bestand (bijvoorbeeld gemaakt in Cowork) wordt een set templates, met sets, herhalingen, doel-RPE, rust per oefening, opwarmsets en supersets. Zie [Programma's importeren](#programmas-importeren).
 - **Strong-import**: zowel de oude export (puntkomma, lbs/kg-kolom) als de nieuwe (`Weight (kg)`, `Duration (sec)`, regels voor de rusttimer). Opnieuw importeren is veilig.
-- **Back-up**: JSON-back-up maken en terugzetten, en exporteren als CSV.
+- **Back-up**: JSON-back-up maken en terugzetten (ook van voeding en gewicht), en exporteren als CSV.
 - **Werkt offline** dankzij een service worker. Staat de app op je beginscherm, dan werkt hij als een gewone app.
 
 ## Progressive overload: hoe het werkt
@@ -104,12 +106,38 @@ Verplicht zijn `schema_version`, `program.name`, en per workout `name` en `exerc
 
 Andere velden (zoals `source`, `warmup_protocol`, `deload`) worden genegeerd. De deload-planning van een programma voert de app niet automatisch uit; de engine doet wel zelf een deload bij stagnatie.
 
+## Voeding en gewicht
+
+De eerste keer stel je op het tabblad **Voeding** je doelen en maaltijden in, met de hand of door een blok tekst te plakken. Persoonlijke waarden staan daardoor niet in deze code. Formaat (`voeding_version: 1`; alleen `goals.protein` en per maaltijd `name`, `protein` en `kcal` zijn verplicht):
+
+```json
+{
+  "voeding_version": 1,
+  "goals": {
+    "protein": 120, "kcal": 2600,
+    "goalWeight": 80, "goalDate": "2030-12-31", "waistMax": 3,
+    "waypoint": { "date": "2030-05-01", "share": 0.25 }
+  },
+  "meals": [
+    { "name": "Ontbijt", "protein": 25, "kcal": 500 },
+    { "name": "Thuis gekookt", "protein": 30, "kcal": 850, "kind": "dinner" }
+  ]
+}
+```
+
+Hoe de app rekent (`src/lib/nutrition.ts`):
+
+- **Eiwitdoel gehaald** vanaf 90% van je doel. Een afgevinkte maaltijd bewaart de waarden van dat moment; pas je een maaltijd later aan, dan verandert je geschiedenis niet.
+- **Trend**: gewogen gemiddelde waarin een meting van tien dagen geleden nog ~37% meetelt.
+- **Startgewicht**: gemiddelde van de eerste zeven dagen, vanaf drie metingen. Van daaruit loopt de doellijn naar je doelgewicht. Met `waypoint` geef je aan welk deel van de toename (`share`) op een tussendatum bereikt moet zijn.
+- **Per maand**: mediaan van de hellingen over de laatste zes weken (Theil–Sen), vanaf drie weken en tien metingen.
+
 ## Ontwikkelen
 
 ```bash
 npm install
 npm run dev        # ontwikkelserver
-npm test           # unittests (progressie-engine, Strong- en programma-import, templates)
+npm test           # unittests (progressie-engine, Strong- en programma-import, templates, voeding)
 npm run build      # productie-build in dist/
 ```
 

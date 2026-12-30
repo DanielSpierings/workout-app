@@ -6,9 +6,11 @@ import { ConfirmHost } from './components/Confirm';
 import { ToastHost } from './components/Toast';
 import { ExerciseDetail } from './pages/ExerciseDetail';
 import { ExercisesPage } from './pages/ExercisesPage';
+import { FoodPage } from './pages/FoodPage';
 import { HistoryPage } from './pages/HistoryPage';
 import { SettingsPage } from './pages/SettingsPage';
 import { TemplateEditor } from './pages/TemplateEditor';
+import { WeightPage } from './pages/WeightPage';
 import { WorkoutDetail } from './pages/WorkoutDetail';
 import { WorkoutPage } from './pages/WorkoutPage';
 import { go, useRoute } from './router';
@@ -32,6 +34,9 @@ export function App() {
   switch (section) {
     case 'history':
       page = id ? <WorkoutDetail id={id} /> : <HistoryPage />;
+      break;
+    case 'food':
+      page = id === 'weight' ? <WeightPage /> : <FoodPage />;
       break;
     case 'exercises':
       page = id ? <ExerciseDetail id={id} /> : <ExercisesPage />;

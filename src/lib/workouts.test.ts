@@ -1,7 +1,7 @@
 import 'fake-indexeddb/auto';
 import { describe, expect, it } from 'vitest';
 import type { Exercise, Template, Workout, WorkoutSet } from '../types';
-import { addedExercises, buildExercise, templateFromWorkout } from './workouts';
+import { addedExercises, buildExercise, closeWorkout, templateFromWorkout } from './workouts';
 
 const set = (done = true): WorkoutSet => ({ weight: 50, reps: 8, type: 'normal', done });
 
@@ -91,5 +91,25 @@ describe('eigen geheugen per template', () => {
     const history = [session('a', 'fb2', 5, lp(130, [7, 7, 7])), session('b', 'fb1', 2, lp(140, [7, 7, 7]))];
     const block = await buildExercise(legPress, undefined, history);
     expect(work(block).every((s) => s.weight === 140 && s.reps === 8)).toBe(true);
+  });
+});
+
+describe('afronden', () => {
+  const hour = 3_600_000;
+  const w = (sets: WorkoutSet[]): Workout => ({ id: 'a', name: 'A', startedAt: 1000, exercises: [{ exerciseId: 'x', sets }] });
+
+  it('neemt de laatste set als eindtijd als je vergat af te ronden', () => {
+    const sets = [{ ...set(), doneAt: hour }, { ...set(false), doneAt: 9 * hour }];
+    expect(closeWorkout(w(sets), 26 * hour)!.endedAt).toBe(hour);
+    expect(closeWorkout(w(sets), 1.5 * hour)!.endedAt).toBe(1.5 * hour);
+    expect(closeWorkout(w([set()]), 2 * hour)!.endedAt).toBe(2 * hour);
+  });
+
+  it('onthoudt hoeveel sets klaarstonden, zodat één van de drie niet als alles telt', () => {
+    expect(closeWorkout(w([set(), set(false), set(false)]))!.exercises[0]).toMatchObject({ plannedSets: 3, sets: [{ done: true }] });
+  });
+
+  it('geeft null zonder afgevinkte sets', () => {
+    expect(closeWorkout(w([set(false)]))).toBeNull();
   });
 });

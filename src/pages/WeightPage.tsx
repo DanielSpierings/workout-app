@@ -9,6 +9,7 @@ import { toast } from '../components/Toast';
 import { WeightChart } from '../components/WeightChart';
 import { formatNumber } from '../lib/format';
 import { addDays, dayKey, goalLine, monthlyChange, saveBody, startWeight, validWaist, validWeight, valueAt, waistChange, weights, weightTrend } from '../lib/nutrition';
+import { useToday } from '../lib/useToday';
 import { back } from '../router';
 
 const signed = (n: number, digits = 1) => `${n > 0 ? '+' : n < 0 ? '−' : ''}${formatNumber(Math.abs(n), digits)}`;
@@ -17,7 +18,10 @@ const RANGES = [[90, '3 maanden'], [365, 'Jaar'], [0, 'Alles']] as const;
 export function WeightPage() {
   const entries = useLiveQuery(() => db.body.orderBy('date').toArray(), []);
   const goals = useLiveQuery(async () => (await db.goals.get('goals')) ?? null, []);
-  const [date, setDate] = useState(dayKey);
+  // Leeg = vandaag, zodat de datum meeloopt als de pagina 's nachts open blijft staan.
+  const today = useToday();
+  const [picked, setPicked] = useState<string | null>(null);
+  const date = picked ?? today;
   const [weight, setWeight] = useState<number | null>(null);
   const [waist, setWaist] = useState<number | null>(null);
   const [range, setRange] = useState<number>(90);
@@ -42,6 +46,7 @@ export function WeightPage() {
     if (weight != null && !validWeight(weight)) return toast('Vul een gewicht in tussen 30 en 300 kg.');
     if (waist != null && !validWaist(waist)) return toast('Vul een taille in tussen 40 en 200 cm.');
     await saveBody(date, { weight, waist });
+    setPicked(null);
     setWeight(null);
     setWaist(null);
     toast('Meting bewaard.');
@@ -61,7 +66,7 @@ export function WeightPage() {
           <div className="grow"><label className="lbl">Gewicht (kg)</label><NumInput className="field" aria-label="Gewicht in kg" value={weight} onChange={setWeight} /></div>
           <div className="grow"><label className="lbl">Taille (cm)</label><NumInput className="field" aria-label="Taille in cm" value={waist} onChange={setWaist} /></div>
         </div>
-        <div><label className="lbl" htmlFor="body-date">Datum</label><input id="body-date" className="field" type="date" max={dayKey()} value={date} onChange={(e) => setDate(e.target.value)} /></div>
+        <div><label className="lbl" htmlFor="body-date">Datum</label><input id="body-date" className="field" type="date" max={today} value={date} onChange={(e) => setPicked(e.target.value === today ? null : e.target.value)} /></div>
         <button className="btn primary block" type="submit" disabled={weight == null && waist == null}>Bewaren</button>
         <p className="small muted" style={{ margin: 0 }}>Weeg je ’s ochtends na het toilet, 3 à 4 keer per week. Meet je taille één keer per maand, ter hoogte van je navel.</p>
       </form>

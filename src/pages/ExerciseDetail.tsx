@@ -1,37 +1,34 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useMemo, useState } from 'react';
-import { db, getSettings } from '../db';
+import { useMemo, useState } from 'react';
+import { db } from '../db';
 import { DEFAULT_INCREMENT, EQUIPMENT_LABELS, MUSCLE_LABELS } from '../data/exercises';
 import type { Equipment, Exercise, Muscle } from '../types';
 import { LineChart } from '../components/LineChart';
+import { IconChevronDown } from '../components/Icons';
+import { NotFound } from '../components/NotFound';
 import { NumInput } from '../components/NumInput';
 import { confirmDialog } from '../components/Confirm';
 import { toast } from '../components/Toast';
 import { formatDate, formatKg, formatNumber } from '../lib/format';
-import { suggestProgression, type Suggestion } from '../lib/progression';
 import { exerciseSessions, recordsFor } from '../lib/stats';
 import { isCompound } from '../lib/training';
+import { nextAdvice } from '../lib/workouts';
 import { back, go } from '../router';
 
 type Metric = 'e1rm' | 'weight' | 'volume';
 
 export function ExerciseDetail({ id }: { id: string }) {
-  const exercise = useLiveQuery(() => db.exercises.get(id), [id]);
+  const exercise = useLiveQuery(async () => (await db.exercises.get(id)) ?? null, [id]);
   const workouts = useLiveQuery(() => db.workouts.filter((w) => !!w.endedAt && w.exercises.some((e) => e.exerciseId === id)).toArray(), [id]);
   const [metric, setMetric] = useState<Metric>('e1rm');
   const [edit, setEdit] = useState<Exercise | null>(null);
-  const [next, setNext] = useState<Suggestion | null>(null);
+  const advice = useLiveQuery(() => nextAdvice(id), [id]);
 
   const sessions = useMemo(() => exerciseSessions(workouts ?? [], id), [workouts, id]);
   const records = useMemo(() => recordsFor(sessions), [sessions]);
 
-  useEffect(() => {
-    if (!exercise) return;
-    getSettings().then((s) => setNext(suggestProgression(exercise, sessions, { targetRir: s.targetRir })));
-  }, [exercise, sessions]);
-
   if (exercise === undefined || workouts === undefined) return null;
-  if (!exercise) return <div className="empty">Oefening niet gevonden.</div>;
+  if (!exercise) return <NotFound what="Oefening" to="exercises" />;
 
   const points = sessions.map((s) => ({ x: s.date, y: metric === 'e1rm' ? s.bestE1rm : metric === 'weight' ? s.topWeight : s.volume }));
 
@@ -60,11 +57,14 @@ export function ExerciseDetail({ id }: { id: string }) {
 
       {edit && <ExerciseForm value={edit} onChange={setEdit} onSave={save} onCancel={() => setEdit(null)} onDelete={remove} />}
 
-      {next && (
-        <div className={`suggestion ${next.action}`} style={{ marginTop: 16 }}>
-          <b>Volgende keer</b>
-          {next.targets[0]?.weight != null && `${formatKg(next.targets[0].weight)} × ${next.targets.map((t) => t.reps).join('/')} — `}
-          {next.explanation}
+      {!!advice?.length && (
+        <div style={{ marginTop: 16 }}>
+          {advice.map((a) => (
+            <details key={a.key} className={`suggestion ${a.action}`}>
+              <summary><span className="grow"><b>Volgende keer{a.template ? ` in ${a.template}` : ''}</b> · {a.summary}</span><IconChevronDown size={18} /></summary>
+              <div className="detail"><p>{a.explanation}</p></div>
+            </details>
+          ))}
         </div>
       )}
 

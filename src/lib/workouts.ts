@@ -101,6 +101,35 @@ export async function buildExercise(
   });
 }
 
+export interface Advice {
+  key: string;
+  /** Leeg voor een workout zonder template. */
+  template?: string;
+  action: string;
+  explanation: string;
+  summary: string;
+}
+
+/** Het advies zoals je het bij de volgende workout krijgt: per template, want elke template heeft een eigen geheugen. */
+export async function nextAdvice(exerciseId: string): Promise<Advice[]> {
+  const exercise = await db.exercises.get(exerciseId);
+  if (!exercise) return [];
+  const history = await finishedWorkouts();
+  const plans: { template?: Template; plan?: TemplateExercise }[] = [];
+  for (const template of await db.templates.orderBy('name').toArray()) {
+    const plan = template.exercises.find((e) => e.exerciseId === exerciseId);
+    if (plan) plans.push({ template, plan });
+  }
+  if (!plans.length) plans.push({});
+  const out: Advice[] = [];
+  for (const { template, plan } of plans) {
+    const block = await buildExercise(exercise, plan, history, false, template?.id);
+    const [action, explanation, summary] = block.suggestion?.split('|') ?? [];
+    if (action) out.push({ key: template?.id ?? '', template: template?.name, action, explanation, summary });
+  }
+  return out;
+}
+
 /** Korte samenvatting van het advies, bv. "82,5 kg × 7" of "100 kg × 9/8/8". */
 export function targetSummary(targets: { weight: number | null; reps: number }[], repMin: number, repMax: number): string {
   const first = targets[0];
@@ -156,17 +185,30 @@ function workoutNameForNow(): string {
   return h < 12 ? 'Ochtendworkout' : h < 18 ? 'Middagworkout' : 'Avondworkout';
 }
 
-/** Rondt af: niet-afgevinkte sets vallen weg, lege oefeningen ook. */
-export async function finishWorkout(w: Workout): Promise<Workout | null> {
+const FORGOTTEN_MS = 60 * 60_000;
+
+/** Eindtijd: nu, tenzij je langer dan een uur geleden je laatste set afvinkte. Dan was je vergeten af te ronden. */
+export function endTime(w: Workout, now = Date.now()): number {
+  const last = Math.max(0, ...w.exercises.flatMap((e) => e.sets.map((s) => (s.done && s.doneAt) || 0)));
+  return last > w.startedAt && now - last > FORGOTTEN_MS ? last : now;
+}
+
+/** Afgeronde versie: niet-afgevinkte sets vallen weg, lege oefeningen ook. Null als er niets overblijft. */
+export function closeWorkout(w: Workout, now = Date.now()): Workout | null {
   const exercises = w.exercises
-    .map((e) => ({ ...e, sets: e.sets.filter((s) => s.done && ((s.reps ?? 0) > 0 || (s.weight ?? 0) > 0)) }))
+    .map((e) => ({
+      ...e,
+      ...(e.plan ? {} : { plannedSets: e.sets.filter((s) => s.type !== 'warmup').length }),
+      sets: e.sets.filter((s) => s.done && ((s.reps ?? 0) > 0 || (s.weight ?? 0) > 0)),
+    }))
     .filter((e) => e.sets.length);
-  if (!exercises.length) {
-    await db.workouts.delete(w.id);
-    return null;
-  }
-  const done: Workout = { ...w, exercises, endedAt: Date.now() };
-  await db.workouts.put(done);
+  return exercises.length ? { ...w, exercises, endedAt: endTime(w, now) } : null;
+}
+
+export async function finishWorkout(w: Workout): Promise<Workout | null> {
+  const done = closeWorkout(w);
+  if (done) await db.workouts.put(done);
+  else await db.workouts.delete(w.id);
   return done;
 }
 

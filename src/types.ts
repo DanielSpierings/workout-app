@@ -29,11 +29,15 @@ export interface WorkoutSet {
   rpe?: number | null;
   type: SetType;
   done: boolean;
+  /** Moment van afvinken; bepaalt de eindtijd als je vergeet af te ronden. */
+  doneAt?: number;
   /** Door de app berekende opwarmset die meebeweegt met het werkgewicht. */
   auto?: boolean;
 }
 
 export interface WorkoutExercise {
+  /** Vaste sleutel tijdens de workout, zodat de app het blok na verplaatsen herkent. */
+  key?: string;
   exerciseId: string;
   sets: WorkoutSet[];
   notes?: string;
@@ -41,6 +45,8 @@ export interface WorkoutExercise {
   suggestion?: string;
   /** Planning uit de template (rust, superset, doel-RPE), meegenomen in de workout. */
   plan?: ExercisePlan;
+  /** Aantal werksets dat klaarstond bij het afronden, voor workouts zonder planning. */
+  plannedSets?: number;
   /** Doel van de progressie-engine bij de start; haal je het niet, dan blijft het doel staan. */
   target?: { weight: number | null; reps: number };
   /** Zelf gekozen om vast te houden in plaats van het advies te volgen. */

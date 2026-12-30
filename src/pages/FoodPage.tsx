@@ -1,5 +1,5 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { db, uid } from '../db';
 import type { LoggedMeal, Meal } from '../types';
 import { FoodSetup } from '../components/FoodSetup';
@@ -8,24 +8,13 @@ import { NumInput } from '../components/NumInput';
 import { Sheet } from '../components/Sheet';
 import { toast } from '../components/Toast';
 import { formatNumber } from '../lib/format';
-import { dayKey, dayTotals, KIND_LABELS, KIND_ORDER, lastDays, pickOne, proteinReached, saveBody, toggleItem, updateDay, validWeight, weights, weightTrend } from '../lib/nutrition';
+import { dayTotals, KIND_LABELS, KIND_ORDER, lastDays, pickOne, proteinReached, saveBody, toggleItem, updateDay, validWeight, weights, weightTrend } from '../lib/nutrition';
+import { useToday } from '../lib/useToday';
 import { go } from '../router';
 
 const weekday = new Intl.DateTimeFormat('nl-NL', { weekday: 'short' });
 const longDay = new Intl.DateTimeFormat('nl-NL', { weekday: 'long', day: 'numeric', month: 'long' });
 const toDate = (key: string) => new Date(`${key}T12:00:00`);
-
-/** Datum van vandaag, ook als de app 's nachts open is blijven staan. */
-function useToday(): string {
-  const [today, setToday] = useState(dayKey);
-  useEffect(() => {
-    const check = () => setToday(dayKey());
-    const t = setInterval(check, 60_000);
-    document.addEventListener('visibilitychange', check);
-    return () => { clearInterval(t); document.removeEventListener('visibilitychange', check); };
-  }, []);
-  return today;
-}
 
 export function FoodPage() {
   const today = useToday();

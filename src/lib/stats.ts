@@ -31,6 +31,8 @@ export interface ExerciseSession {
   volume: number;
   /** Doel van de engine voor deze sessie, als dat bekend is. */
   target?: { weight: number | null; reps: number };
+  /** Aantal werksets dat voor deze sessie gepland stond, als dat bekend is. */
+  plannedSets?: number;
   /** Door jezelf gemarkeerd als zwaar. */
   hard?: boolean;
   /** De engine adviseerde voor deze sessie een deload; de telling voor stagnatie begint daarna opnieuw. */
@@ -54,6 +56,7 @@ export function exerciseSessions(workouts: Workout[], exerciseId: string): Exerc
         topWeight: Math.max(...sets.map((s) => s.weight ?? 0)),
         volume: sets.reduce((a, s) => a + setVolume(s), 0),
         ...(e.target ? { target: e.target } : {}),
+        ...(e.plan?.sets ?? e.plannedSets ? { plannedSets: e.plan?.sets ?? e.plannedSets } : {}),
         ...(e.hard ? { hard: true } : {}),
         ...(e.suggestion?.startsWith('deload|') ? { deload: true } : {}),
       });

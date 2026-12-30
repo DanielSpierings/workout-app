@@ -10,6 +10,8 @@ import { e1rm, type ExerciseSession } from './stats';
  *    laagste set van vorige keer + 1. Haalde je het vorige doel niet op alle sets,
  *    dan blijft dat doel staan. Progressie in herhalingen levert vergelijkbare
  *    spier- en krachtwinst op als progressie in gewicht (Plotkin et al., 2022).
+ *    Deed je minder sets dan gepland, of ging je tijdens de oefening omlaag in
+ *    gewicht, dan was het werk op dit gewicht nog niet compleet: de engine houdt vast.
  * 2. Haal je op alle werksets de bovengrens zonder tot falen te gaan, dan gaat
  *    het gewicht omhoog met ~2,5% (bovenlichaam) of ~5% (onderlichaam), minimaal
  *    één gewichtsstap. Het doelaantal herhalingen op het nieuwe gewicht wordt
@@ -113,8 +115,19 @@ function averageRpe(session: ExerciseSession, weight: number): number | null {
   return rpes.length ? rpes.reduce((a, b) => a + b, 0) / rpes.length : null;
 }
 
+/** Werksets zonder dropsets: die zijn bewust lichter en zeggen niets over het werkgewicht. */
+function straightSets(session: ExerciseSession) {
+  const straight = session.sets.filter((s) => s.type !== 'drop');
+  return straight.some((s) => same(s.weight ?? 0, session.topWeight)) ? straight : session.sets;
+}
+
 function topSets(session: ExerciseSession) {
-  return session.sets.filter((s) => same(s.weight ?? 0, session.topWeight));
+  return straightSets(session).filter((s) => same(s.weight ?? 0, session.topWeight));
+}
+
+/** Werksets waarvoor je lichter moest gaan dan je zwaarste gewicht. */
+function lighterSets(session: ExerciseSession) {
+  return straightSets(session).filter((s) => (s.weight ?? 0) < session.topWeight - 0.01);
 }
 
 export function suggestProgression(
@@ -164,6 +177,12 @@ export function suggestProgression(
   // Het doel van vorige keer telt alleen als het op hetzelfde gewicht was.
   const prevTarget = last.target?.weight != null && same(last.target.weight, W) ? last.target.reps : null;
   const bodyweightOnly = W <= 0;
+  // Het werk op dit gewicht is pas compleet als je alle geplande sets erop deed.
+  // Bij een deload schrapt de engine zelf sets, dus dan telt een lager aantal niet.
+  const lighterDone = lighterSets(last);
+  const planCount = last.plannedSets ?? top.length;
+  const missing = !last.deload && top.length + lighterDone.length < planCount;
+  const complete = !missing && !lighterDone.length;
 
   // Terugkeer na een lange pauze.
   const daysSince = (now - last.date) / DAY;
@@ -197,7 +216,7 @@ export function suggestProgression(
   const stalled =
     streak.length >= STALL_SESSIONS &&
     meanReps(streak[streak.length - 1]) <= Math.max(...streak.slice(-STALL_SESSIONS, -1).map(meanReps)) + 0.01 &&
-    minReps < repMax;
+    (minReps < repMax || lighterDone.length > 0);
   const failedTwice =
     streak.length >= 2 &&
     streak.slice(-2).every((s) => Math.min(...topSets(s).map((x) => x.reps ?? 0)) < repMin);
@@ -229,7 +248,7 @@ export function suggestProgression(
   }
 
   // Bovengrens gehaald op alle werksets → gewicht omhoog.
-  if (minReps >= repMax && !tooHard) {
+  if (complete && minReps >= repMax && !tooHard) {
     if (bodyweightOnly) {
       return {
         action: 'increase',
@@ -282,6 +301,21 @@ export function suggestProgression(
   // Haalde je het doel van vorige keer niet op alle sets, dan blijft dat doel staan.
   const weightText = bodyweightOnly ? 'lichaamsgewicht' : fmt(W);
   const floor = prevTarget ?? 0;
+  if (!complete) {
+    // Bij lichtere sets schat Epley hoeveel herhalingen de zwakste daarvan op het werkgewicht waard is.
+    const equivalent = lighterDone.map((s) => Math.floor(30 * (e1rm(s.weight ?? 0, s.reps ?? 0) / W - 1) + 1e-9));
+    const goal = Math.max(repMin, Math.min(repMax, lighterDone.length ? Math.min(minReps, ...equivalent) : Math.max(minReps, floor)));
+    const why = lighterDone.length
+      ? `Vorige keer deed je ${top.length} van de ${top.length + lighterDone.length} sets op ${fmt(W)} en de rest lichter.`
+      : `Vorige keer deed je ${top.length} van de ${planCount} geplande sets.`;
+    return {
+      action: 'hold',
+      targets: repeat(setCount, { weight: W, reps: goal }),
+      explanation:
+        `${why} Zelfde gewicht (${weightText}): probeer nu alle ${setCount} sets op ${goal} herhalingen te krijgen. ` +
+        `Lukt dat, dan bouwt de app verder op. ${effortHint}`,
+    };
+  }
   if (tooHard) {
     const holdReps = Math.min(Math.max(minReps, floor), repMax);
     const why = opts.hold

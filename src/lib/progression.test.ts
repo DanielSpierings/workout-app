@@ -257,3 +257,41 @@ describe('suggestProgression', () => {
     expect(roundTo(21.1, 2)).toBe(22);
   });
 });
+
+describe('niet alle sets op het werkgewicht', () => {
+  const range = { ...bench, repMin: 8, repMax: 12 };
+  const mixed = (sets: [number, number, WorkoutSet['type']?][], extra: Partial<ExerciseSession> = {}): ExerciseSession => ({
+    ...session(3, 60, [1]),
+    sets: sets.map(([weight, reps, type]) => ({ weight, reps, type: type ?? 'normal', done: true })),
+    ...extra,
+  });
+  const advice = (s: ExerciseSession, more = {}) => {
+    const r = suggestProgression(range, [s], { ...opts, sets: 3, ...more });
+    return [r.action, r.targets.length, r.targets[0].weight, r.targets[0].reps];
+  };
+
+  it('verhoogt niet als je lichter moest na de eerste set', () => {
+    expect(advice(mixed([[60, 12], [55, 9], [55, 8]]))).toEqual(['hold', 3, 60, 8]);
+    expect(advice(mixed([[60, 12], [57.5, 12], [57.5, 12]]))).toEqual(['hold', 3, 60, 10]);
+  });
+
+  it('verhoogt niet als je minder sets deed dan gepland', () => {
+    expect(advice(mixed([[60, 12]], { plannedSets: 3 }))).toEqual(['hold', 3, 60, 12]);
+    expect(advice(mixed([[60, 9], [60, 9]], { plannedSets: 3, target: { weight: 60, reps: 10 } }))).toEqual(['hold', 3, 60, 10]);
+  });
+
+  it('verhoogt wel met alle sets, ook met dropset erbij of als de template daarna is uitgebreid', () => {
+    expect(advice(mixed([[60, 12], [60, 12], [60, 12]], { plannedSets: 3 }))[0]).toBe('increase');
+    expect(advice(mixed([[60, 12], [60, 12], [60, 12], [40, 10, 'drop']], { plannedSets: 3 }))[0]).toBe('increase');
+    expect(advice(mixed([[60, 12], [60, 12]], { plannedSets: 2 }))[0]).toBe('increase');
+  });
+
+  it('bouwt na een deload met minder sets gewoon weer op', () => {
+    expect(advice(mixed([[60, 8], [60, 8]], { plannedSets: 3, deload: true }))).toEqual(['reps', 3, 60, 9]);
+  });
+
+  it('adviseert een deload als je drie keer op rij lichter moet', () => {
+    const s = (d: number) => ({ ...mixed([[60, 12], [55, 9], [55, 8]]), date: NOW - d * DAY });
+    expect(suggestProgression(range, [s(9), s(6), s(3)], { ...opts, sets: 3 }).action).toBe('deload');
+  });
+});

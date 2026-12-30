@@ -1,19 +1,19 @@
 import { useLiveQuery } from 'dexie-react-hooks';
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { db } from '../db';
+import { db, uid } from '../db';
 import type { Exercise, SetType, Settings, Workout, WorkoutExercise, WorkoutSet } from '../types';
 import { confirmDialog } from '../components/Confirm';
 import { ExercisePicker } from '../components/ExercisePicker';
 import { IconCheck, IconChevronDown, IconClock, IconDots, IconFlame, IconPlus, IconTrash } from '../components/Icons';
 import { RestSheet } from '../components/RestSheet';
-import { RestTimer, type RestState } from '../components/RestTimer';
 import { SetEditor } from '../components/SetEditor';
 import { Sheet } from '../components/Sheet';
 import { toast } from '../components/Toast';
 import { formatClock, formatNumber } from '../lib/format';
+import { setRest, useRest } from '../lib/rest';
 import { describePlan, supersetLabel } from '../lib/plan';
 import { unlockAudio } from '../lib/sound';
-import { restAfter, supersetPosition, syncWarmups, warmupSet } from '../lib/training';
+import { nextOpenSet, restAfter, supersetPosition, syncWarmups, warmupSet } from '../lib/training';
 import { buildExercise, finishWorkout, historyFor } from '../lib/workouts';
 
 const TYPE_ORDER: SetType[] = ['normal', 'warmup', 'drop', 'failure'];
@@ -26,27 +26,20 @@ const ACTION_TITLE: Record<string, string> = {
   deload: 'Deload',
   return: 'Weer opbouwen',
 };
-const REST_KEY = 'rest-timer';
 
-function loadRest(): RestState | null {
-  try {
-    const r = JSON.parse(localStorage.getItem(REST_KEY) ?? 'null') as RestState | null;
-    return r && r.endsAt > Date.now() ? r : null;
-  } catch {
-    return null;
-  }
-}
+/** Geeft elk oefenblok een vaste sleutel, ook in workouts van vóór deze versie. */
+const withKey = (e: WorkoutExercise): WorkoutExercise => (e.key ? e : { ...e, key: uid() });
 
 const kg = (n: number | null | undefined) => formatNumber(n ?? 0, 2);
 
 export function ActiveWorkout({ initial, settings, onFinished }: { initial: Workout; settings: Settings; onFinished: (w: Workout) => void }) {
-  const [w, setW] = useState<Workout>(initial);
+  const [w, setW] = useState<Workout>(() => ({ ...initial, exercises: initial.exercises.map(withKey) }));
   const [picker, setPicker] = useState(false);
   const [menu, setMenu] = useState<number | null>(null);
   const [editor, setEditor] = useState<{ i: number; si: number } | null>(null);
   const [restFor, setRestFor] = useState<number | null>(null);
-  const [open, setOpen] = useState<Set<number>>(new Set());
-  const [rest, setRestState] = useState<RestState | null>(loadRest);
+  const [open, setOpen] = useState<Set<string>>(new Set());
+  const rest = useRest();
   const [now, setNow] = useState(Date.now());
   const exercises = useLiveQuery(() => db.exercises.toArray(), []);
   const history = useLiveQuery(() => db.workouts.filter((x) => !!x.endedAt).toArray(), []);
@@ -62,17 +55,12 @@ export function ActiveWorkout({ initial, settings, onFinished }: { initial: Work
   const update = useCallback((fn: (w: Workout) => Workout) => {
     setW((prev) => {
       const next = fn(prev);
-      saving.current = saving.current.then(() => db.workouts.put(next).then(() => undefined));
+      saving.current = saving.current
+        .then(() => db.workouts.put(next).then(() => undefined))
+        // Eén mislukte keer mag het opslaan van latere wijzigingen niet blokkeren.
+        .catch(() => toast('Opslaan mislukt. Controleer of je iPhone nog ruimte heeft.'));
       return next;
     });
-  }, []);
-
-  const setRest = useCallback((r: RestState | null) => {
-    setRestState(r);
-    try {
-      if (r) localStorage.setItem(REST_KEY, JSON.stringify(r));
-      else localStorage.removeItem(REST_KEY);
-    } catch { /* opslag niet beschikbaar */ }
   }, []);
 
   const previous = useMemo(() => {
@@ -104,20 +92,31 @@ export function ActiveWorkout({ initial, settings, onFinished }: { initial: Work
     const set = w.exercises[i].sets[si];
     if (!set.done && !(set.reps && set.reps > 0)) {
       toast('Vul eerst het aantal herhalingen in');
-      return;
+      return false;
+    }
+    // Zonder gewicht zou de app 0 kg opslaan en daar later mee rekenen.
+    const equipment = byId.get(w.exercises[i].exerciseId)?.equipment;
+    if (!set.done && set.weight == null && set.type !== 'warmup' && equipment !== 'bodyweight' && equipment !== 'other') {
+      toast('Vul eerst het gewicht in');
+      setEditor({ i, si });
+      return false;
     }
     unlockAudio();
-    updateSet(i, si, { done: !set.done, weight: set.weight ?? 0 });
+    updateSet(i, si, { done: !set.done, doneAt: set.done ? undefined : Date.now(), weight: set.weight ?? 0 });
     if (!set.done && set.type !== 'warmup') {
       const { seconds } = restAfter(w.exercises, i, byId, settings);
       setRest({ endsAt: Date.now() + seconds * 1000, total: seconds });
     }
+    return true;
   };
 
   const removeSet = (i: number, si: number) => {
-    const before = w.exercises[i].sets;
+    const { key, sets } = w.exercises[i];
+    const removed = sets[si];
     updateExercise(i, (e) => ({ ...e, sets: e.sets.filter((_, j) => j !== si) }));
-    toast('Set verwijderd', { label: 'Ongedaan maken', onClick: () => updateExercise(i, (e) => ({ ...e, sets: before })) });
+    toast('Set verwijderd', { label: 'Ongedaan maken', onClick: () =>
+      // Alleen deze set terug op zijn plek; wat je intussen afvinkte blijft staan.
+      update((prev) => ({ ...prev, exercises: prev.exercises.map((e) => (e.key === key ? { ...e, sets: [...e.sets.slice(0, si), removed, ...e.sets.slice(si)] } : e)) })) });
   };
 
   const addSet = (i: number) =>
@@ -131,7 +130,7 @@ export function ActiveWorkout({ initial, settings, onFinished }: { initial: Work
     const blocks: WorkoutExercise[] = [];
     for (const id of ids) {
       const ex = await db.exercises.get(id);
-      if (ex) blocks.push(await buildExercise(ex, undefined, undefined, false, w.templateId));
+      if (ex) blocks.push(withKey(await buildExercise(ex, undefined, undefined, false, w.templateId)));
     }
     update((prev) => ({ ...prev, exercises: [...prev.exercises, ...blocks] }));
   };
@@ -208,21 +207,10 @@ export function ActiveWorkout({ initial, settings, onFinished }: { initial: Work
     setRest(null);
   };
 
-  // Voortgang, huidige oefening en de volgende set voor de rusttimer.
+  // Voortgang en huidige oefening.
   const allSets = w.exercises.flatMap((e) => e.sets);
   const doneCount = allSets.filter((s) => s.done).length;
-  // Open sets vóór een al afgevinkte set (zoals een overgeslagen opwarmset) tellen niet als "volgende".
-  const nextOpen = (e: WorkoutExercise) => {
-    const lastDone = e.sets.reduce((acc, s, j) => (s.done ? j : acc), -1);
-    return e.sets.findIndex((s, j) => !s.done && j > lastDone);
-  };
-  const current = w.exercises.findIndex((e) => nextOpen(e) >= 0);
-  let next: ReactNode;
-  if (current >= 0) {
-    const block = w.exercises[current];
-    const s = block.sets[nextOpen(block)];
-    next = <>Volgende: <b>{byId.get(block.exerciseId)?.name ?? ''}</b> · {s.weight != null ? `${kg(s.weight)} kg × ` : ''}{s.reps ?? '?'}{s.type === 'warmup' ? ' (opwarmen)' : ''}</>;
-  }
+  const current = w.exercises.findIndex((e) => nextOpenSet(e) >= 0);
 
   const editing = editor && w.exercises[editor.i]?.sets[editor.si] ? editor : null;
 
@@ -246,10 +234,11 @@ export function ActiveWorkout({ initial, settings, onFinished }: { initial: Work
           const r = restAfter(w.exercises, i, byId, settings);
           const pos = supersetPosition(w.exercises, i);
           const [action, explanation, summary] = e.suggestion?.split('|') ?? [];
-          const isOpen = open.has(i);
+          const key = e.key!;
+          const isOpen = open.has(key);
           let n = 0;
           return (
-            <div className={`card exercise-card ${i === current ? 'current' : ''}`} key={`${e.exerciseId}-${i}`}>
+            <div className={`card exercise-card ${i === current ? 'current' : ''}`} key={key}>
               <div className="spread">
                 <h3 className="truncate" onClick={() => { location.hash = `#/exercises/${e.exerciseId}`; }}>
                   {pos && <span className="badge" style={{ marginRight: 6 }}>{supersetLabel(e.plan!.supersetGroup!)}{pos.members.indexOf(i) + 1}</span>}
@@ -268,7 +257,7 @@ export function ActiveWorkout({ initial, settings, onFinished }: { initial: Work
               </div>
               {(explanation || e.plan?.notes) && (
                 <div className={`suggestion ${action ?? ''} ${isOpen ? 'open' : ''}`}>
-                  <button onClick={() => setOpen((o) => { const s = new Set(o); if (s.has(i)) s.delete(i); else s.add(i); return s; })} aria-expanded={isOpen}>
+                  <button onClick={() => setOpen((o) => { const s = new Set(o); if (s.has(key)) s.delete(key); else s.add(key); return s; })} aria-expanded={isOpen}>
                     <span className="grow">
                       {explanation ? <><b>{ACTION_TITLE[action] ?? 'Advies'}</b>{summary ? ` · ${summary}` : ''}</> : <b>Notities</b>}
                     </span>
@@ -327,7 +316,6 @@ export function ActiveWorkout({ initial, settings, onFinished }: { initial: Work
         <button className="btn danger block" onClick={cancel}>Workout annuleren</button>
       </div>
 
-      {rest && <RestTimer rest={rest} onChange={setRest} sound={settings.sound} soundKind={settings.soundKind} next={next} />}
       {picker && <ExercisePicker onPick={addExercises} onClose={() => setPicker(false)} />}
       {editing && (
         <SetEditor

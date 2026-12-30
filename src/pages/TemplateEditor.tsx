@@ -1,26 +1,47 @@
 import { useLiveQuery } from 'dexie-react-hooks';
-import { useEffect, useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { db, uid } from '../db';
 import type { Template } from '../types';
 import { confirmDialog } from '../components/Confirm';
 import { ExercisePicker } from '../components/ExercisePicker';
+import { NotFound } from '../components/NotFound';
 import { NumInput } from '../components/NumInput';
+import { toast } from '../components/Toast';
 import { IconPlus } from '../components/Icons';
 import { cleanRpe, supersetLabel } from '../lib/plan';
 import { back, go } from '../router';
 
+/** Niet-opgeslagen wijzigingen per template, zodat ze blijven bestaan als je naar een andere tab gaat. */
+const drafts = new Map<string, Template>();
+
 export function TemplateEditor({ id }: { id: string }) {
   const isNew = id === 'new';
-  const [t, setT] = useState<Template | null>(isNew ? { id: uid(), name: 'Nieuwe template', exercises: [], updatedAt: Date.now() } : null);
+  const [t, setTemplate] = useState<Template | null | undefined>(() => drafts.get(id) ?? (isNew ? { id: uid(), name: 'Nieuwe template', exercises: [], updatedAt: Date.now() } : undefined));
+  const setT = (next: Template) => { drafts.set(id, next); setTemplate(next); };
+  const name = useRef('');
+  name.current = t?.name ?? '';
   const [picker, setPicker] = useState(false);
   const exercises = useLiveQuery(() => db.exercises.toArray(), []) ?? [];
   const byId = new Map(exercises.map((e) => [e.id, e]));
 
   useEffect(() => {
-    if (!isNew) db.templates.get(id).then((x) => setT(x ?? null));
+    if (!isNew && !drafts.has(id)) db.templates.get(id).then((x) => setTemplate(x ?? null));
   }, [id, isNew]);
+  // Weg via een tab of een veeg terug: het concept blijft staan en is met één tik terug.
+  useEffect(() => () => {
+    if (drafts.has(id) && location.hash !== `#/templates/${id}`) toast(`“${name.current}” is nog niet opgeslagen.`, { label: 'Verder bewerken', onClick: () => go(`templates/${id}`) });
+  }, [id]);
 
-  if (!t) return <div className="empty">Template niet gevonden.</div>;
+  if (t === undefined) return null;
+  if (!t) return <NotFound what="Template" to="workout" />;
+
+  const leave = async () => {
+    if (drafts.has(id)) {
+      if (!(await confirmDialog({ title: 'Wijzigingen weggooien?', message: 'Je hebt deze template nog niet opgeslagen.', confirmLabel: 'Weggooien', danger: true }))) return;
+      drafts.delete(id);
+    }
+    back('workout');
+  };
 
   const patch = (i: number, p: Partial<Template['exercises'][number]>) =>
     setT({ ...t, exercises: t.exercises.map((e, j) => (j === i ? { ...e, ...p } : e)) });
@@ -34,18 +55,20 @@ export function TemplateEditor({ id }: { id: string }) {
 
   const save = async () => {
     await db.templates.put({ ...t, name: t.name.trim() || 'Template', exercises: t.exercises.map(cleanRpe), updatedAt: Date.now() });
+    drafts.delete(id);
     go('workout');
   };
   const remove = async () => {
     if (!(await confirmDialog({ title: `Template “${t.name}” verwijderen?`, confirmLabel: 'Verwijderen', danger: true }))) return;
     await db.templates.delete(t.id);
+    drafts.delete(id);
     go('workout');
   };
 
   return (
     <>
       <header className="page">
-        <button className="btn ghost" onClick={() => back('workout')}>‹ Terug</button>
+        <button className="btn ghost" onClick={() => void leave()}>‹ Terug</button>
         <div className="grow" />
         <button className="btn primary" onClick={save}>Opslaan</button>
       </header>

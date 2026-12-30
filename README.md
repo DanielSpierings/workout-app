@@ -11,7 +11,7 @@ Een offline webapp (PWA) voor krachttraining, als alternatief voor Strong. Gemaa
 - **Templates**: routines met aantal sets en eventueel een eigen herhalingsbereik en doel-RPE per oefening (vroege sets en laatste set, als waarde of bereik). Bij elke oefening staat dat in één regel, bv. `3 × 8–10 · RPE 7–8 → 9`. Je kunt ook een afgeronde workout opslaan als template, of hem herhalen.
 - **Progressive overload**: bij het starten van een workout vult de app per oefening een voorstel in voor gewicht en herhalingen, met uitleg waarom (zie hieronder).
 - **Geschiedenis en statistieken**: records (zwaarste gewicht, geschatte 1RM, volume), grafieken per oefening, PR's per workout en werksets per spiergroep per week.
-- **Voeding**: je vaste maaltijden staan klaar en vink je met één tik af; het eiwit van de dag telt op. Voor het avondeten kies je één van je standaardopties, en iets anders voeg je los toe. Zie [Voeding en gewicht](#voeding-en-gewicht).
+- **Voeding**: je maaltijden staan per moment klaar (ontbijt, lunch, tussendoor, avondeten) met wat erin zit, en vink je met één tik af; het eiwit van de dag telt op. Een extra zoals een eiwitshake heeft een eigen snelknop, en iets anders voeg je los toe. Zie [Voeding en gewicht](#voeding-en-gewicht).
 - **Gewicht en taille**: een trendlijn dempt de dagelijkse schommelingen en staat naast de lijn naar je doel.
 - **Programma-import**: een trainingsprogramma als JSON-bestand (bijvoorbeeld gemaakt in Cowork) wordt een set templates, met sets, herhalingen, doel-RPE, rust per oefening, opwarmsets en supersets. Zie [Programma's importeren](#programmas-importeren).
 - **Strong-import**: zowel de oude export (puntkomma, lbs/kg-kolom) als de nieuwe (`Weight (kg)`, `Duration (sec)`, regels voor de rusttimer). Opnieuw importeren is veilig.
@@ -119,11 +119,14 @@ De eerste keer stel je op het tabblad **Voeding** je doelen en maaltijden in, me
     "waypoint": { "date": "2030-05-01", "share": 0.25 }
   },
   "meals": [
-    { "name": "Ontbijt", "protein": 25, "kcal": 500 },
-    { "name": "Thuis gekookt", "protein": 30, "kcal": 850, "kind": "dinner" }
+    { "name": "Yoghurt met muesli", "note": "250 g yoghurt, 40 g muesli", "protein": 15, "kcal": 400, "kind": "breakfast" },
+    { "name": "Thuis gekookt", "protein": 30, "kcal": 850, "kind": "dinner" },
+    { "name": "Eiwitshake", "protein": 22, "kcal": 115, "kind": "extra" }
   ]
 }
 ```
+
+`kind` is `breakfast`, `lunch`, `dinner` (je kiest er één), `snack` (los af te vinken) of `extra` (snelknop, meerdere keren per dag). In `note` staat wat erin zit.
 
 Hoe de app rekent (`src/lib/nutrition.ts`):
 

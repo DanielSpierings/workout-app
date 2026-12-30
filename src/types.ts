@@ -126,6 +126,12 @@ export const DEFAULT_SETTINGS: Settings = {
   theme: 'auto',
 };
 
+/**
+ * Moment van de dag. Van ontbijt, lunch en avondeten kies je er één; tussendoortjes vink je los af;
+ * een extra (bv. een shake) kun je meerdere keren per dag toevoegen. 'fixed' komt uit versie 0.3.0.
+ */
+export type MealKind = 'breakfast' | 'lunch' | 'snack' | 'dinner' | 'extra' | 'fixed';
+
 /** Een maaltijd die je in één tik kunt afvinken op het tabblad Voeding. */
 export interface Meal {
   id: string;
@@ -133,8 +139,9 @@ export interface Meal {
   /** Eiwit in gram. */
   protein: number;
   kcal: number;
-  /** Vaste maaltijden vink je los af; bij het avondeten kies je er één. */
-  kind: 'fixed' | 'dinner';
+  /** Wat erin zit, bv. ingrediënten met hoeveelheden. */
+  note?: string;
+  kind: MealKind;
   order: number;
 }
 
@@ -146,7 +153,7 @@ export interface LoggedMeal {
   name: string;
   protein: number;
   kcal: number;
-  kind: 'fixed' | 'dinner' | 'extra';
+  kind: MealKind;
 }
 
 export interface DayLog {
